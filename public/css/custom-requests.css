@@ -756,34 +756,46 @@ img {
   cursor: default;
 }
 
-/* Payment proof gets a larger, clearly framed preview so the deposit is easy
-   to verify at a glance. Clicking it opens the full-size lightbox. */
-.reference-thumb--receipt {
+/* Payment proof and ID verification get a larger, clearly framed preview so
+   the deposit and the client's document are easy to verify at a glance.
+   Clicking either opens the full-size lightbox. */
+.reference-thumb--receipt,
+.reference-thumb--id {
   grid-column: 1 / -1;
   border-color: var(--color-maroon);
   background: var(--color-blush-wash);
   box-shadow: 0 0 0 1px rgba(68, 11, 20, 0.08);
 }
 
-.reference-thumb--receipt .reference-thumb-image {
+.reference-thumb--receipt .reference-thumb-image,
+.reference-thumb--id .reference-thumb-image {
   height: 220px;
   object-fit: contain;
   background: #fff;
 }
 
-.reference-thumb--receipt .reference-thumb-name {
+.reference-thumb--receipt .reference-thumb-name,
+.reference-thumb--id .reference-thumb-name {
   color: var(--color-ink);
   font-weight: 700;
   letter-spacing: 0.3px;
   text-transform: uppercase;
 }
 
-.reference-thumb--receipt::after {
-  content: 'Click to view full payment proof';
+.reference-thumb--receipt::after,
+.reference-thumb--id::after {
   color: rgba(var(--color-ink-rgb), 0.55);
   font-family: var(--font-serif);
   font-size: 10.5px;
   letter-spacing: 0.25px;
+}
+
+.reference-thumb--receipt::after {
+  content: 'Click to view full payment proof';
+}
+
+.reference-thumb--id::after {
+  content: 'Click to view full ID verification';
 }
 
 .reference-thumb-fallback {

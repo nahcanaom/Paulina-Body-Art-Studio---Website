@@ -1,6 +1,7 @@
 'use strict';
 
 const { createClient } = require('@supabase/supabase-js');
+const { readAllBookings } = require('./bookingStore');
 
 const DEFAULT_SUPABASE_URL = 'https://celusvfynfnszmhjgqwj.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_NlHs6PG9x_HHfCDUKOlArQ_pM41Bn7g';
@@ -33,6 +34,10 @@ function toCustomRequest(row) {
   const refName = row.reference_file_name || row.referenceFileName || '';
   const receiptUrl = row.receipt_image_url || row.receiptImageUrl || '';
   const receiptName = row.receipt_file_name || row.receiptFileName || '';
+  // Only present when the queue table has been extended with ID columns; the
+  // booking row is the source of truth (see attachBookingIdImages).
+  const idUrl = row.id_image_url || row.idImageUrl || '';
+  const idName = row.id_file_name || row.idFileName || '';
 
   return {
     reference: ref,
@@ -64,20 +69,68 @@ function toCustomRequest(row) {
     receiptName: receiptName,
     receiptFiles: [receiptUrl].filter(Boolean),
     receiptUrls: [receiptUrl].filter(Boolean),
+    idName: idName,
+    idFiles: [idUrl].filter(Boolean),
+    idUrls: [idUrl].filter(Boolean),
     paymentMethod: row.payment_method || row.paymentMethod || 'Gcash'
   };
+}
+
+/**
+ * Links each request to the ID verification image stored on its booking.
+ *
+ * The booking form saves the ID to storage and records it on the booking row
+ * (`id_url`); the review queue row is copied from that booking by a trigger and
+ * does not carry the ID. Reading it back from the booking keeps the admin page
+ * in sync without depending on a new queue column.
+ */
+async function attachBookingIdImages(requests) {
+  const single = !Array.isArray(requests);
+  const list = (single ? [requests] : requests).filter(Boolean);
+  if (!list.length) return requests;
+
+  let bookingsByReference;
+  try {
+    const bookings = await readAllBookings();
+    bookingsByReference = new Map(
+      bookings.map((booking) => [String(booking.reference || '').trim(), booking])
+    );
+  } catch (error) {
+    // The ID is optional: an unreadable bookings table must not hide the
+    // payment proof or the rest of the request.
+    console.warn('[customRequests] Could not load booking ID images:', error.message);
+    return requests;
+  }
+
+  const merge = (request) => {
+    if (!request) return request;
+    if (Array.isArray(request.idFiles) && request.idFiles.length) return request;
+
+    const booking = bookingsByReference.get(String(request.reference || '').trim());
+    const idUrl = String(booking?.idUrl || '').trim();
+    if (!idUrl) return request;
+
+    return {
+      ...request,
+      idName: String(booking.idFileName || '').trim() || 'ID verification upload',
+      idFiles: [idUrl],
+      idUrls: [idUrl]
+    };
+  };
+
+  return single ? merge(requests) : list.map(merge);
 }
 
 async function listCustomRequests() {
   const { data, error } = await getSupabase().from(REQUESTS_TABLE).select('*').order('created_at', { ascending: false });
   if (error) throw error;
-  return (data || []).map(toCustomRequest);
+  return attachBookingIdImages((data || []).map(toCustomRequest));
 }
 
 async function getCustomRequest(reference) {
   const { data, error } = await getSupabase().from(REQUESTS_TABLE).select('*').eq('reference', reference).maybeSingle();
   if (error) throw error;
-  return toCustomRequest(data);
+  return attachBookingIdImages(toCustomRequest(data));
 }
 
 async function decideRequest(reference, decision, reason) {
@@ -85,7 +138,7 @@ async function decideRequest(reference, decision, reason) {
     p_reference: reference, p_decision: decision, p_reason: reason
   });
   if (error) throw error;
-  return toCustomRequest(data);
+  return attachBookingIdImages(toCustomRequest(data));
 }
 
 /**

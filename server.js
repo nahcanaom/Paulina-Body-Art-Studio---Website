@@ -396,14 +396,17 @@ async function withReferenceUrls(req, request) {
     let key = file.startsWith(prefix) ? file.slice(prefix.length)
       : file.startsWith(legacyPrefix) ? file.slice(legacyPrefix.length)
         : !/^https?:/i.test(file) ? `${folder}/${path.basename(file)}` : '';
-    if (!key || !/^(references|receipts)\/PLN-[A-Za-z0-9-]+-(reference|receipt)\.(jpg|png|webp)$/.test(key)) return '';
+    // ID verification images live under ids/ and keep the same reference-based
+    // name, so they are signed exactly like the reference and receipt files.
+    if (!key || !/^(references|receipts|ids)\/PLN-[A-Za-z0-9-]+-(reference|receipt|id)\.(jpg|png|webp)$/.test(key)) return '';
     const { data, error } = await getSupabaseServer().storage.from('custom-requests').createSignedUrl(key, 900);
     if (error) throw new Error('The attachment could not be opened.');
     return data.signedUrl;
   }
   return { ...request,
     referenceUrls: (await Promise.all((request.referenceFiles || []).map(file => sign(file, 'references')))).filter(Boolean),
-    receiptUrls: (await Promise.all((request.receiptFiles || []).map(file => sign(file, 'receipts')))).filter(Boolean)
+    receiptUrls: (await Promise.all((request.receiptFiles || []).map(file => sign(file, 'receipts')))).filter(Boolean),
+    idUrls: (await Promise.all((request.idFiles || []).map(file => sign(file, 'ids')))).filter(Boolean)
   };
 }
 

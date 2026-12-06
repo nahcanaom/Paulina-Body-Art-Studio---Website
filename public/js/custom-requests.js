@@ -473,6 +473,39 @@ function renderReceipt(request) {
   });
 }
 
+// The booking form also stores an ID verification image, linked to the booking
+// after it is saved. The studio checks it next to the payment proof before
+// accepting, so it uses the same framed preview and lightbox.
+function renderIdVerification(request) {
+  const section = document.getElementById('detailIdSection');
+  const container = document.getElementById('detailId');
+  if (!section || !container) return;
+
+  const urls = Array.isArray(request.idUrls) ? request.idUrls.filter(Boolean) : [];
+  const fileName = String(request.idName || '').trim();
+
+  section.classList.toggle('hidden', !urls.length && !fileName);
+  container.textContent = '';
+  if (!urls.length) {
+    const empty = document.createElement('span');
+    empty.className = 'reference-chip reference-chip-empty';
+    empty.textContent = fileName
+      ? `ID verification unavailable (${fileName})`
+      : 'No ID verification uploaded';
+    container.appendChild(empty);
+    return;
+  }
+
+  urls.forEach((url, index) => {
+    container.appendChild(
+      buildReferenceThumb(url, fileName || `ID verification ${index + 1}`, {
+        label: 'ID verification',
+        variant: 'id'
+      })
+    );
+  });
+}
+
 function getDecisionFeedback(request) {
   const recipient = request.email || 'the customer';
 
@@ -529,6 +562,7 @@ function renderDetail() {
 
   renderReferences(request);
   renderReceipt(request);
+  renderIdVerification(request);
 
   const decision = getDecisionFeedback(request);
   if (decision) {
