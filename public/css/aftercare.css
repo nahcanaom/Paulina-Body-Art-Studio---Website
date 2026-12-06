@@ -2449,4 +2449,29 @@ body:not(.piercing-view) {
   }
 }
 
+/* ==========================================================================
+   AFTERCARE INFO BOXES — SEMI-TRANSPARENT HIGHLIGHT
+   Presentation-only: the three guide panels (Piercing Healing Guide,
+   Understanding the Healing Process, Do's and Don'ts) sit on a translucent
+   tint of the existing brand wine red so they lift off the burgundy page.
+   No new hues, no markup, layout or typography changes.
+   ========================================================================== */
+:root {
+  /* --aftercare-red (#80151A) at 85% opacity. */
+  --aftercare-box-surface: rgba(128, 21, 26, 0.85);
+}
 
+/* Understanding the Healing Process */
+.healing-card,
+/* Piercing Healing Guide panel (the visible frame on the aftercare page) */
+.piercing-care .square-text,
+/* Do's and Don'ts cards */
+.advice-card {
+  background: var(--aftercare-box-surface);
+}
+
+/* The guide already paints its own translucent card inside the panel; keep it
+   clear so the tint is a single layer instead of stacking to a darker fill. */
+.square-text .piercing-healing {
+  background: transparent;
+}
