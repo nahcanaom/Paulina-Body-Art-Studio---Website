@@ -954,34 +954,48 @@ a {
   position: relative;
 }
 
+/* Bottom-left "corners-out + Tap to view text" pill. It is always visible
+   (touch screens have no hover) and its 44px min-height keeps the tap target
+   comfortable, while the dark translucent fill keeps the label legible over
+   any photo. js/image-view.js supplies the icon and label. */
 .media-view-badge {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  bottom: 12px;
+  left: 12px;
   z-index: 6;
-  display: none;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: rgba(51, 20, 24, 0.78);
-  border: 1px solid rgba(246, 208, 214, 0.68);
+  gap: 7px;
+  min-height: 44px;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(31, 12, 15, 0.8);
+  border: 1px solid rgba(246, 208, 214, 0.55);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   color: #f6f2f0;
+  font-family: var(--font-general, Georgia, serif);
+  font-size: 0.78rem;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  white-space: nowrap;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.media-view-badge i {
+  flex: none;
   font-size: 16px;
   line-height: 1;
-  pointer-events: none;
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
-  transition: background-color 0.2s ease, transform 0.2s ease;
 }
 
 .media-view-target:hover .media-view-badge,
 .media-view-target:focus-visible .media-view-badge,
 .artist-card:hover .media-view-badge {
-  background: var(--color-accent-red, #80151a);
-  transform: scale(1.06);
+  background: rgba(128, 21, 26, 0.94);
+  transform: scale(1.02);
 }
 
 /* Review photos open in the shared lightbox, so they read as zoomable. */
@@ -990,75 +1004,12 @@ a {
   cursor: zoom-in;
 }
 
-/* ==========================================================================
-   HOVER "VIEW" OVERLAY + MOBILE "TAP TO VIEW" CAPTION
-   Mirrors the gallery card: on desktop a "View" chip fades in on hover/focus,
-   on touch/small screens the enlarge badge stays as the persistent indicator
-   and a "Tap to view" caption replaces the hover chip (hover does not exist).
-   ========================================================================== */
-.media-view-target::before {
-  content: "View";
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  z-index: 7;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: rgba(128, 21, 26, 0.92);
-  color: #fff;
-  font-family: var(--font-general, Georgia, serif);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 0.3s ease, transform 0.3s ease;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.media-view-target:hover::before,
-.media-view-target:focus-within::before {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.media-view-target::after {
-  content: "Tap to view";
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  z-index: 7;
-  display: none;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(51, 20, 24, 0.78);
-  color: var(--color-pink-soft, #f6d0d6);
-  font-family: var(--font-general, Georgia, serif);
-  font-size: 0.68rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-@media (hover: none), (max-width: 768px) {
-  .media-view-target::before {
-    display: none;
-  }
-
-  .media-view-target::after {
-    display: inline-flex;
-  }
-
+@media (max-width: 480px) {
   .media-view-badge {
-    display: inline-flex;
+    bottom: 10px;
+    left: 10px;
+    padding: 8px 11px;
+    font-size: 0.72rem;
   }
 }
 
@@ -1220,12 +1171,19 @@ body.photo-viewer-open {
 }
 
 @media (max-width: 768px) {
+  /* Slightly tighter pill on phones, but it keeps the icon and full label
+     (and its 44px tap height) instead of shrinking to a bare icon. */
   .media-view-badge {
-    width: 30px;
-    height: 30px;
-    top: 8px;
-    right: 8px;
-    font-size: 14px;
+    bottom: 10px;
+    left: 10px;
+    padding: 7px 10px;
+    font-size: 0.7rem;
+  }
+
+  /* The peeking side promotions are too narrow for the label; the active
+     promotion carries the affordance. */
+  .promo-slide:not([data-position="active"]) .media-view-badge {
+    display: none;
   }
 
   .photo-viewer__box {

@@ -136,22 +136,26 @@ button{
 
 .hero-right .promo-carousel {
   position: relative;
-  --promo-side-width: clamp(70px, 13vw, 200px);
-  --promo-active-width: clamp(100px, 25vw, 500px);
+  /* Larger cards: the active promotion now takes most of the stage and the
+     side previews stay proportional, so the artwork is easier to read. */
+  --promo-side-width: clamp(80px, 13vw, 200px);
+  --promo-active-width: clamp(140px, 27vw, 560px);
   --promo-gap: clamp(1px, 1vw, 1px);
   --promo-side-offset: calc(
-    clamp(36px, 9vw, 100px) +
-    clamp(70px, 13vw, 150px) +
+    var(--promo-active-width) / 2 +
+    var(--promo-side-width) / 2 +
     var(--promo-gap)
   );
-  width: clamp(320px, 68vw, 760px);
+  width: clamp(340px, 70vw, 800px);
   max-width: 100%;
 }
 
 .hero-right .promo-stage {
   position: relative;
   width: 100%;
-  height: clamp(300px, 55vw, 600px);
+  /* Follows the active card's 0.56 aspect ratio so the enlarged photo is
+     never cropped by the stage, with sensible floor/ceiling heights. */
+  height: clamp(300px, calc(var(--promo-active-width) / 0.54), 760px);
   overflow: hidden;
 }
 
@@ -310,7 +314,8 @@ button{
 .pricelist-container {
   position: relative;
   z-index: 1;
-  width: min(100%, 780px);
+  /* Wider price-list poster; the height follows the image ratio. */
+  width: min(100%, 1020px);
   min-width: 0;
   margin: 0 auto;
   cursor: zoom-in;
@@ -453,11 +458,11 @@ button{
 }
 
 .studio-grid {
-  --studio-side-height: clamp(380px, 43vw, 620px);
-  --studio-center-height: clamp(440px, 49vw, 720px);
+  --studio-side-height: clamp(420px, 46vw, 700px);
+  --studio-center-height: clamp(500px, 55vw, 820px);
   grid-template-columns: 1fr 1.3fr 1fr;
   align-items: center;
-  gap: 20px;
+  gap: clamp(18px, 1.4vw, 26px);
 }
 
 .studio-grid .zoom-card {
@@ -602,6 +607,32 @@ button{
 
 .artist-card:hover img {
   transform: scale(1.04);
+}
+
+/* ==========================================================================
+   HOME PHOTO CARDS — PHOTO ONLY
+   Hero promotions, the piercing price list, the studio shots and the artist
+   portraits show the photograph itself: no border/frame, no card title and no
+   card description (the title/description stay on the data-* attributes for
+   the photo viewer). Corner rounding is kept so the photos still match the
+   rest of the page.
+   ========================================================================== */
+.hero-right .promo-slide,
+.pricelist-container,
+.studio-grid .zoom-card,
+#artists .artist-card {
+  border: 0;
+  background: transparent;
+}
+
+/* The per-card artist name was the card title; the section keeps its single
+   "Paulina" caption below the grid. */
+#artists .artist-card .artist-section-name {
+  display: none;
+}
+
+#artists .artist-card img {
+  box-shadow: none;
 }
 
 .artist-section-name h3 {
@@ -1349,9 +1380,9 @@ button{
 :root {
   --promo-card-width: 784px;
   --promo-card-height: 526px;
-  --artist-card-width: 405px;
-  --artist-card-height: 495px;
-  --artist-card-gap: clamp(50px, 1vw, 100px);
+  --artist-card-width: 470px;
+  --artist-card-height: 580px;
+  --artist-card-gap: clamp(40px, 3vw, 80px);
   --font-policy-title-size: 40px;
   --font-policy-item-size: 18px;
   --font-policy-content-size: 16px;
@@ -1477,7 +1508,8 @@ body {
   }
 
   .hero-right .promo-stage {
-    height: clamp(250px, 80vw, 420px);
+    /* Match the card ratio so the promotion is not clipped on phones. */
+    height: clamp(250px, calc(var(--promo-active-width) / 0.54), 420px);
   }
 }
 

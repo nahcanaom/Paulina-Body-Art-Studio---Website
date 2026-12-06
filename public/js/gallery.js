@@ -360,17 +360,13 @@
             <img class="bento-card__photo" src="${escapeHtml(image)}"
                  alt="${escapeHtml(item.altText || (title ? `${title} — ${bodyPart}` : bodyPart))}" loading="lazy">
           </div>
-          <span class="bento-card__expand" aria-hidden="true">
-            <i class="ph ph-arrows-out-simple" aria-hidden="true"></i>
-          </span>
-          <span class="bento-card__view" aria-hidden="true">
-            <i class="ph ph-magnifying-glass-plus" aria-hidden="true"></i> View
-          </span>
           <div class="bento-card__info">
             <span class="bento-card__part">
               <i class="ph-fill ph-map-pin" aria-hidden="true"></i>${escapeHtml(bodyPart)}
             </span>
-            <span class="bento-card__tap" aria-hidden="true">Tap to view</span>
+            <span class="bento-card__tap" aria-hidden="true">
+              <i class="ph ph-corners-out" aria-hidden="true"></i>Tap to view text
+            </span>
           </div>
         `;
 

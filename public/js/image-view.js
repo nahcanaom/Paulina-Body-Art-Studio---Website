@@ -62,7 +62,9 @@ function addBadge(target) {
   const badge = document.createElement('span');
   badge.className = BADGE_CLASS;
   badge.setAttribute('aria-hidden', 'true');
-  badge.innerHTML = '<i class="ph ph-arrows-out-simple"></i>';
+  // Bottom-left affordance: Phosphor "corners-out" plus a legible label.
+  badge.innerHTML =
+    '<i class="ph ph-corners-out" aria-hidden="true"></i><span>Tap to view text</span>';
   target.appendChild(badge);
 }
 

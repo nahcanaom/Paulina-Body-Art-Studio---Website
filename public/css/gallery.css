@@ -858,35 +858,6 @@ button {
   z-index: 1;
 }
 
-/* Hover affordance */
-.bento-card__view {
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: rgba(128, 21, 26, 0.92);
-  color: #fff;
-  font-family: var(--font-general);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 0.3s ease, transform 0.3s ease;
-}
-
-.bento-card:hover .bento-card__view,
-.bento-card:focus-visible .bento-card__view {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 /* Permanent caption + body-part chip */
 .bento-card__info {
   position: absolute;
@@ -1120,69 +1091,34 @@ button {
 }
 
 /* ==========================================================================
-   INTERACTIVE PHOTO INDICATORS
-   A persistent expand badge marks every clickable photo, on touch screens a
-   "Tap to view" caption sits next to the body-part chip, and the hover chip
-   stays as the desktop affordance.
+   PHOTO INDICATOR
+   One persistent "corners-out + Tap to view text" pill sits with the
+   body-part chip in the card's bottom-left footer, on every screen size.
    ========================================================================== */
-.bento-card__expand {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 4;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: rgba(51, 20, 24, 0.72);
-  border: 1px solid rgba(246, 208, 214, 0.6);
-  color: #f6f2f0;
-  font-size: 16px;
-  line-height: 1;
-  pointer-events: none;
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
-  transition: background-color 0.2s ease, transform 0.2s ease;
-}
-
-.bento-card:hover .bento-card__expand,
-.bento-card:focus-visible .bento-card__expand {
-  background: var(--color-accent-red);
-  transform: scale(1.06);
-}
-
 .bento-card__tap {
-  display: none;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-  padding: 3px 9px;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 11px;
   border-radius: 999px;
-  background: rgba(51, 20, 24, 0.78);
-  color: var(--color-pink-soft);
+  background: rgba(31, 12, 15, 0.8);
+  color: #f6f2f0;
   font-family: var(--font-general);
-  font-size: 0.68rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.72rem;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
 }
 
-@media (hover: none), (max-width: 768px) {
-  .bento-card__view {
-    display: none;
-  }
+.bento-card__tap i {
+  flex: none;
+  font-size: 15px;
+  line-height: 1;
+}
 
-  .bento-card__tap {
-    display: inline-flex;
-  }
-
-  .bento-card__expand {
-    display: inline-flex;
-    width: 30px;
-    height: 30px;
-    font-size: 14px;
-  }
+.bento-card:hover .bento-card__tap,
+.bento-card:focus-visible .bento-card__tap {
+  background: rgba(128, 21, 26, 0.94);
 }
 
 /* ==========================================================================
