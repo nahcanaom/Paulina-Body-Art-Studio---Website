@@ -155,12 +155,16 @@ export function createReviewSlideshow({
     }
 
     const perView = width >= 1040 ? 3 : width >= 720 ? 2 : 1;
-    // With fewer cards than the layout allows, let them fill the row instead
-    // of leaving dead space on the right.
+    // Card width always comes from the multi-card layout, never from how many
+    // reviews happen to exist. Sizing the slide by `cards.length` made a lone
+    // review span the whole section instead of looking like a review card.
+    const slideWidth = (width - gap * (perView - 1)) / perView;
     visibleCount = Math.min(perView, cards.length);
-    const slideWidth = (width - gap * (visibleCount - 1)) / visibleCount;
 
     track.style.setProperty('--review-slide-width', `${slideWidth.toFixed(2)}px`);
+    // With fewer reviews than a full row the track never loops, so the cards
+    // can be centered instead of hugging the left edge.
+    track.classList.toggle('is-centered', cards.length < perView);
     step = slideWidth + gap;
     maxIndex = Math.max(0, cards.length - visibleCount);
     loopWidth = maxIndex > 0 ? cards.length * step : 0;

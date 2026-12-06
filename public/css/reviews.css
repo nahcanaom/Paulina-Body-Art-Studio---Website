@@ -444,6 +444,11 @@
   flex: 0 0 var(--review-slide-width, 100%);
 }
 
+/* One or two reviews keep the multi-review card width and sit centered. */
+.review-carousel-track.is-centered {
+  justify-content: center;
+}
+
 .review-carousel-track > .review-empty {
   flex: 1 0 100%;
 }
