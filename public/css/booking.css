@@ -549,6 +549,19 @@ img {
   color: rgba(96, 10, 18, 0.35);
 }
 
+/* Days that already hold the studio's three appointments are closed. */
+.day.is-fully-booked {
+  color: rgba(96, 10, 18, 0.35);
+  background: rgba(96, 10, 18, 0.06);
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.day.is-fully-booked:hover {
+  background: rgba(96, 10, 18, 0.06);
+  color: rgba(96, 10, 18, 0.35);
+}
+
 .time-box {
   display: flex;
   flex-direction: column;

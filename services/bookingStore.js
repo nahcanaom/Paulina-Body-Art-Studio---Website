@@ -6,6 +6,10 @@ const { bookingDate, bookingTime } = require('./bookingSchedule');
 const DEFAULT_SUPABASE_URL = 'https://celusvfynfnszmhjgqwj.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_NlHs6PG9x_HHfCDUKOlArQ_pM41Bn7g';
 const BOOKINGS_TABLE = 'bookings';
+// Statuses that occupy a slot or count towards the studio's daily capacity.
+const ACTIVE_BOOKING_STATUSES = ['confirmed', 'pending_confirmation', 'late', 'completed'];
+// The studio accepts at most three appointments per day.
+const DAILY_SLOT_LIMIT = 3;
 
 let supabaseClient = null;
 
@@ -317,7 +321,7 @@ async function getLockedSlots(date, artist = '') {
     .from(BOOKINGS_TABLE)
     .select('time, date, artist, status')
     .eq('date', normalizedDate)
-    .in('status', ['confirmed', 'pending_confirmation', 'late', 'completed']);
+    .in('status', ACTIVE_BOOKING_STATUSES);
 
   const { data, error } = await query;
   if (error) {
@@ -336,6 +340,78 @@ async function getLockedSlots(date, artist = '') {
     .filter(Boolean);
 }
 
+/**
+ * Summarises one day's bookings for the public booking form. The count covers
+ * every artist, because the three-appointment limit is a studio-wide cap; the
+ * slot list is per artist, matching getLockedSlots.
+ */
+async function getDayAvailability(date) {
+  const normalizedDate = bookingDate(date);
+  if (!normalizedDate) {
+    return { date: '', count: 0, times: [], full: false, limit: DAILY_SLOT_LIMIT };
+  }
+
+  const { data, error } = await getSupabase()
+    .from(BOOKINGS_TABLE)
+    .select('time, artist, status')
+    .eq('date', normalizedDate)
+    .in('status', ACTIVE_BOOKING_STATUSES);
+
+  if (error) {
+    console.warn('[bookingStore] Could not fetch day availability from Supabase:', error.message);
+    throw error;
+  }
+
+  const times = (data || []).map((b) => bookingTime(b.time)).filter(Boolean);
+  return {
+    date: normalizedDate,
+    count: times.length,
+    times,
+    full: times.length >= DAILY_SLOT_LIMIT,
+    limit: DAILY_SLOT_LIMIT
+  };
+}
+
+/**
+ * Returns `{ 'YYYY-MM-DD': { count, full, limit } }` for a calendar month so
+ * the booking calendar can disable every day that reached the daily limit.
+ */
+async function getMonthAvailability(year, month) {
+  const y = Number(year);
+  const m = Number(month);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) {
+    throw new Error('Invalid month.');
+  }
+
+  const monthKey = String(m).padStart(2, '0');
+  const first = `${y}-${monthKey}-01`;
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const last = `${y}-${monthKey}-${String(lastDay).padStart(2, '0')}`;
+
+  const { data, error } = await getSupabase()
+    .from(BOOKINGS_TABLE)
+    .select('date, time, status')
+    .gte('date', first)
+    .lte('date', last)
+    .in('status', ACTIVE_BOOKING_STATUSES);
+
+  if (error) {
+    console.warn('[bookingStore] Could not fetch month availability from Supabase:', error.message);
+    throw error;
+  }
+
+  const days = {};
+  (data || []).forEach((row) => {
+    const date = bookingDate(row.date);
+    if (!date || !bookingTime(row.time)) return;
+    const entry = days[date] || (days[date] = { count: 0, full: false, limit: DAILY_SLOT_LIMIT });
+    entry.count += 1;
+    entry.full = entry.count >= DAILY_SLOT_LIMIT;
+  });
+
+  return days;
+}
+
 async function bookingReady() {
   const { data, error } = await getSupabase().rpc('booking_flow_ready');
   return !error && data === true;
@@ -352,5 +428,8 @@ module.exports = {
   updateBooking,
   deleteBooking,
   getLockedSlots,
+  getDayAvailability,
+  getMonthAvailability,
+  DAILY_SLOT_LIMIT,
   bookingReady
 };

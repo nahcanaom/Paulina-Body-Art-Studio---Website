@@ -1318,6 +1318,9 @@ function selectTattooFormType(type) {
 
 // Calendar Date Selector
 function selectCalendarDay(element, dayNum) {
+  // Guard even though the handlers check: a day can become full while the
+  // month availability request is still in flight.
+  if (!element || element.classList.contains('is-unavailable') || element.classList.contains('is-fully-booked')) return;
   document.querySelectorAll('.day').forEach(d => d.classList.remove('active-day'));
   element.classList.add('active-day');
   bookingState.selectedDayNum = dayNum;
@@ -1354,6 +1357,32 @@ async function syncLockedTimeSlots() {
     slotAvailabilityReady = true;
     const timeButtons = Array.from(document.querySelectorAll('.time-btn'));
     let currentActiveIsLocked = false;
+
+    // The whole date reached the studio's daily limit: no slot on it can be
+    // chosen, even though each individual time is still technically free.
+    if (data.dateFull === true) {
+      timeButtons.forEach((btn) => {
+        btn.disabled = true;
+        btn.classList.add('is-locked');
+        btn.classList.remove('active-time');
+        btn.setAttribute('title', 'Date fully booked');
+      });
+      const activeDay = document.querySelector('.day.active-day');
+      if (activeDay) {
+        activeDay.classList.remove('active-day');
+        activeDay.classList.add('is-fully-booked');
+      }
+      // Nothing on this date can be submitted any more, so the stale date must
+      // not stay in the form state.
+      bookingState.selectedDate = '';
+      bookingState.selectedTime = '';
+      const statusEl = document.getElementById('selectedDateText');
+      if (statusEl) {
+        statusEl.innerText = `${dateStr} is fully booked (${data.dailyLimit || 3} appointments per day). Please choose another date.`;
+        statusEl.classList.add('error');
+      }
+      return;
+    }
 
     timeButtons.forEach((btn) => {
       const btnTime = (btn.getAttribute('data-time') || btn.textContent.trim()).toLowerCase();
@@ -1399,6 +1428,9 @@ async function syncLockedTimeSlots() {
 
 // Time Slot Selector
 function selectTimeSlot(element, timeStr) {
+  // Locked slots are disabled in the browser too; this keeps a bypassed
+  // click, a keyboard activation or a stale handler from selecting one.
+  if (!element || element.disabled || element.classList.contains('is-locked')) return;
   document.querySelectorAll('.time-btn').forEach(t => t.classList.remove('active-time'));
   element.classList.add('active-time');
   bookingState.selectedTime = timeStr;
@@ -1887,6 +1919,92 @@ function generateCalendarDays(monthIndex, year) {
 
   if (calendarGrid.querySelector('.day.active-day')) {
     updateSelectedDateText();
+  }
+
+  // Grey out the days that already hold the studio's daily maximum.
+  syncMonthAvailability();
+}
+
+// Days that reached the daily booking limit are disabled in the calendar, so
+// the cap is visible before the time slots are opened.
+let monthAvailabilityRequestId = 0;
+
+function padDay(value) {
+  return String(value).padStart(2, '0');
+}
+
+// After the month data arrives the pre-selected day may have become full, so
+// move the selection to the first date that can still be booked.
+function ensureSelectedDayAvailable() {
+  const calendarGrid = document.querySelector('.calendar-grid');
+  if (!calendarGrid) return;
+  if (calendarGrid.querySelector('.day.active-day')) return;
+
+  const candidate = Array.from(calendarGrid.querySelectorAll('.day[data-day]')).find(
+    (cell) => !cell.classList.contains('is-unavailable') && !cell.classList.contains('is-fully-booked')
+  );
+
+  if (candidate) {
+    selectCalendarDay(candidate, Number(candidate.dataset.day));
+    return;
+  }
+
+  bookingState.selectedDate = '';
+  bookingState.selectedTime = '';
+  document.querySelectorAll('.time-btn').forEach((btn) => {
+    btn.disabled = true;
+    btn.classList.remove('active-time');
+  });
+  const statusEl = document.getElementById('selectedDateText');
+  if (statusEl) {
+    statusEl.innerText = 'No dates are available in this month. Please try another month.';
+    statusEl.classList.add('error');
+  }
+}
+
+async function syncMonthAvailability() {
+  const calendarGrid = document.querySelector('.calendar-grid');
+  if (!calendarGrid || !window.paulinaApiUrl) return;
+
+  const requestId = ++monthAvailabilityRequestId;
+  const monthIndex = bookingState.selectedMonth;
+  const year = bookingState.selectedYear;
+  const month = `${year}-${padDay(monthIndex + 1)}`;
+
+  try {
+    const url = window.paulinaApiUrl(`/api/bookings/availability?month=${encodeURIComponent(month)}`);
+    const res = await fetch(url, { cache: 'no-store' });
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.days || typeof data.days !== 'object') {
+      throw new Error('Availability is unavailable.');
+    }
+    if (requestId !== monthAvailabilityRequestId) return;
+
+    let selectedDayWasFull = false;
+    calendarGrid.querySelectorAll('.day[data-day]').forEach((cell) => {
+      const iso = `${cell.dataset.year}-${padDay(Number(cell.dataset.month) + 1)}-${padDay(cell.dataset.day)}`;
+      const info = data.days[iso];
+      const isFull = Boolean(info && info.full === true);
+
+      cell.classList.toggle('is-fully-booked', isFull);
+      if (isFull) {
+        cell.setAttribute('aria-disabled', 'true');
+        cell.setAttribute('title', `Fully booked (${data.dailyLimit || 3} appointments)`);
+        if (cell.classList.contains('active-day')) {
+          selectedDayWasFull = true;
+          cell.classList.remove('active-day');
+        }
+      } else if (!cell.classList.contains('is-unavailable')) {
+        cell.removeAttribute('aria-disabled');
+        cell.removeAttribute('title');
+      }
+    });
+
+    if (selectedDayWasFull) ensureSelectedDayAvailable();
+  } catch (error) {
+    // Submitting still checks the limit, so a failed lookup never turns a full
+    // date into a valid booking.
+    console.warn('[booking] Could not load the month availability:', error);
   }
 }
 

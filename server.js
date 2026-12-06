@@ -46,6 +46,9 @@ const {
   updateBooking,
   deleteBooking,
   getLockedSlots,
+  getDayAvailability,
+  getMonthAvailability,
+  DAILY_SLOT_LIMIT,
   bookingReady
 } = require('./services/bookingStore');
 const {
@@ -221,7 +224,7 @@ app.use((req, res, next) => {
   if (!req.path.startsWith('/api/')) return next();
   res.setHeader('Cache-Control', 'no-store');
   const publicRead = req.method === 'GET' && (
-    ['/api/health', '/api/gallery', '/api/catalogue', '/api/catalogue/suggest', '/api/bookings/locked-slots', '/api/gallery/stream', '/api/catalogue/stream'].includes(req.path)
+    ['/api/health', '/api/gallery', '/api/catalogue', '/api/catalogue/suggest', '/api/bookings/locked-slots', '/api/bookings/availability', '/api/gallery/stream', '/api/catalogue/stream'].includes(req.path)
     || /^\/api\/bookings\/status\/[A-Za-z0-9_-]+$/.test(req.path)
   );
   if (publicRead || (req.method === 'POST' && req.path === '/api/send-booking-email')) return next();
@@ -699,7 +702,10 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
   // Conflict prevention: check if date and slot are already locked by a confirmed booking
   try {
     const lockedTimes = await getLockedSlots(bookingFields.date, bookingFields.artist);
-    if (lockedTimes.some((t) => t.toLowerCase() === String(bookingFields.time || '').toLowerCase())) {
+    const requestedTime = (
+      bookingTime(bookingFields.time) || String(bookingFields.time || '').trim()
+    ).toLowerCase();
+    if (lockedTimes.some((t) => t.toLowerCase() === requestedTime)) {
       return res.status(409).json({
         success: false,
         error: `The ${bookingFields.time} slot on ${bookingFields.date} is already confirmed for another session. Please select an alternate time.`
@@ -707,6 +713,22 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
     }
   } catch (err) {
     console.warn('[booking] Could not check slot locks:', err.message);
+    return res.status(503).json({ success: false, error: 'Availability could not be checked. Please retry shortly.' });
+  }
+
+  // Daily capacity: the studio takes at most DAILY_SLOT_LIMIT appointments a
+  // day. Enforced here as well as in the calendar so a request that bypasses
+  // the booking page cannot overfill a date.
+  try {
+    const dayAvailability = await getDayAvailability(bookingFields.date);
+    if (dayAvailability.full) {
+      return res.status(409).json({
+        success: false,
+        error: `${bookingFields.date} is fully booked (${DAILY_SLOT_LIMIT} appointments per day). Please choose another date.`
+      });
+    }
+  } catch (err) {
+    console.warn('[booking] Could not check the daily booking limit:', err.message);
     return res.status(503).json({ success: false, error: 'Availability could not be checked. Please retry shortly.' });
   }
 
@@ -841,11 +863,41 @@ app.get('/api/bookings/locked-slots', async (req, res) => {
     if (!bookingDate(date)) {
       return res.status(400).json({ success: false, error: 'Date is required.' });
     }
-    const lockedSlots = await getLockedSlots(date, artist);
-    return res.json({ success: true, date, lockedSlots });
+    const [lockedSlots, dayAvailability] = await Promise.all([
+      getLockedSlots(date, artist),
+      getDayAvailability(date)
+    ]);
+    return res.json({
+      success: true,
+      date,
+      lockedSlots,
+      bookedCount: dayAvailability.count,
+      dailyLimit: DAILY_SLOT_LIMIT,
+      dateFull: dayAvailability.full
+    });
   } catch (error) {
     console.error('[bookings] Could not get locked slots:', error.message);
     return res.status(500).json({ success: false, error: 'Failed to retrieve locked slots' });
+  }
+});
+
+// Calendar month summary: which days already reached the daily limit, so the
+// booking form can disable those dates instead of only discovering the cap on
+// submit.
+app.get('/api/bookings/availability', async (req, res) => {
+  const month = String(req.query.month || '').trim();
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+
+  if (!match) {
+    return res.status(400).json({ success: false, error: 'A month in YYYY-MM format is required.' });
+  }
+
+  try {
+    const days = await getMonthAvailability(match[1], match[2]);
+    return res.json({ success: true, month, dailyLimit: DAILY_SLOT_LIMIT, days });
+  } catch (error) {
+    console.error('[bookings] Could not get month availability:', error.message);
+    return res.status(500).json({ success: false, error: 'Failed to retrieve availability' });
   }
 });
 
