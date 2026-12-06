@@ -365,7 +365,7 @@
               <i class="ph-fill ph-map-pin" aria-hidden="true"></i>${escapeHtml(bodyPart)}
             </span>
             <span class="bento-card__tap" aria-hidden="true">
-              <i class="ph ph-corners-out" aria-hidden="true"></i>Tap to view text
+              <i class="ph ph-corners-out" aria-hidden="true"></i>Tap to view image
             </span>
           </div>
         `;

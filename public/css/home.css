@@ -314,8 +314,10 @@ button{
 .pricelist-container {
   position: relative;
   z-index: 1;
-  /* Wider price-list poster; the height follows the image ratio. */
-  width: min(100%, 1020px);
+  /* Original poster width: large enough to read, small enough to sit with the
+     rest of the page instead of dominating the section. Height follows the
+     image ratio. */
+  width: min(100%, 780px);
   min-width: 0;
   margin: 0 auto;
   cursor: zoom-in;
@@ -612,10 +614,10 @@ button{
 /* ==========================================================================
    HOME PHOTO CARDS — PHOTO ONLY
    Hero promotions, the piercing price list, the studio shots and the artist
-   portraits show the photograph itself: no border/frame, no card title and no
-   card description (the title/description stay on the data-* attributes for
-   the photo viewer). Corner rounding is kept so the photos still match the
-   rest of the page.
+   portraits show the photograph itself: no card frame (border, background,
+   rounded corners or shadow), no card title and no card description. The
+   title/description stay on the data-* attributes for the photo viewer, which
+   opens on click only.
    ========================================================================== */
 .hero-right .promo-slide,
 .pricelist-container,
@@ -623,6 +625,17 @@ button{
 #artists .artist-card {
   border: 0;
   background: transparent;
+  box-shadow: none;
+}
+
+.hero-right .promo-slide,
+.pricelist-container,
+.pricelist-container img,
+.studio-grid .zoom-card,
+.studio-grid .zoom-card img,
+#artists .artist-image,
+#artists .artist-card img {
+  border-radius: 0;
 }
 
 /* The per-card artist name was the card title; the section keeps its single
@@ -633,6 +646,12 @@ button{
 
 #artists .artist-card img {
   box-shadow: none;
+}
+
+/* Photos never grow on hover: the enlargement is the click-opened viewer. */
+.studio-grid .zoom-card:hover img,
+#artists .artist-card:hover img {
+  transform: none;
 }
 
 .artist-section-name h3 {

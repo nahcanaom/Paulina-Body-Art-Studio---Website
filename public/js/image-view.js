@@ -25,7 +25,8 @@ const VIEW_TARGETS = [
   '.piercing-card',          // artist page favourite works (dashboard images)
   '.hero-artwork',           // aftercare hero photograph
   'a.square-image',          // aftercare guide links (only real links)
-  '.product-media',          // catalogue product photos
+  // Catalogue product photos intentionally have no overlay: the card already
+  // shows its own order controls, so no corners-out badge is added there.
   '[data-view-photo]'        // client review photos
 ];
 
@@ -64,7 +65,7 @@ function addBadge(target) {
   badge.setAttribute('aria-hidden', 'true');
   // Bottom-left affordance: Phosphor "corners-out" plus a legible label.
   badge.innerHTML =
-    '<i class="ph ph-corners-out" aria-hidden="true"></i><span>Tap to view text</span>';
+    '<i class="ph ph-corners-out" aria-hidden="true"></i><span>Tap to view image</span>';
   target.appendChild(badge);
 }
 

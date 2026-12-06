@@ -1092,7 +1092,7 @@ button {
 
 /* ==========================================================================
    PHOTO INDICATOR
-   One persistent "corners-out + Tap to view text" pill sits with the
+   One persistent "corners-out + Tap to view image" pill sits with the
    body-part chip in the card's bottom-left footer, on every screen size.
    ========================================================================== */
 .bento-card__tap {

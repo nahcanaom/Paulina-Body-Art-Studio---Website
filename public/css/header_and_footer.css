@@ -954,10 +954,11 @@ a {
   position: relative;
 }
 
-/* Bottom-left "corners-out + Tap to view text" pill. It is always visible
-   (touch screens have no hover) and its 44px min-height keeps the tap target
-   comfortable, while the dark translucent fill keeps the label legible over
-   any photo. js/image-view.js supplies the icon and label. */
+/* Bottom-left "corners-out + Tap to view image" pill. It stays hidden until
+   the photo is hovered or focused, so the image itself is unobstructed; the
+   dark translucent fill keeps the label legible over any photo and the 44px
+   min-height keeps it comfortable when it does appear. js/image-view.js
+   supplies the icon and label. */
 .media-view-badge {
   position: absolute;
   bottom: 12px;
@@ -982,7 +983,10 @@ a {
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
   white-space: nowrap;
-  transition: background-color 0.2s ease, transform 0.2s ease;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0.25s ease,
+    background-color 0.2s ease, transform 0.2s ease;
 }
 
 .media-view-badge i {
@@ -993,7 +997,10 @@ a {
 
 .media-view-target:hover .media-view-badge,
 .media-view-target:focus-visible .media-view-badge,
+.media-view-target:focus-within .media-view-badge,
 .artist-card:hover .media-view-badge {
+  opacity: 1;
+  visibility: visible;
   background: rgba(128, 21, 26, 0.94);
   transform: scale(1.02);
 }

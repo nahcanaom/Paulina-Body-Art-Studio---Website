@@ -67,7 +67,7 @@
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
 }
 
-/* Keep the bottom-left "Tap to view text" badge clear of the piercing name
+/* Keep the bottom-left "Tap to view image" badge clear of the piercing name
    strip that sits along the bottom of each favourite-work card. */
 .piercing-card .media-view-badge {
   bottom: calc(12px + 34px);
