@@ -41,6 +41,7 @@ const {
   normalizeBookingRecord,
   findBookingByClientRequestId,
   updateBookingDelivery,
+  attachIdImage,
   readAllBookings,
   updateBooking,
   deleteBooking,
@@ -357,6 +358,36 @@ async function persistReceiptImage(reference, dataUrl, originalName = '') {
   return `storage://custom-requests/${storagePath}`;
 }
 
+/**
+ * Saves the ID verification image sent with a booking to Supabase Storage.
+ */
+async function persistIdImage(reference, dataUrl) {
+  const raw = typeof dataUrl === 'string' ? dataUrl.trim() : '';
+  if (!raw) return '';
+
+  const match = RECEIPT_DATA_URL_PATTERN.exec(raw);
+  if (!match) {
+    console.warn(`[booking] Ignored an unsupported ID image for ${reference}.`);
+    throw new Error('The uploaded ID image is invalid or exceeds 3 MB.');
+  }
+
+  const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+  if (!buffer.length || buffer.length > MAX_REFERENCE_BYTES) {
+    console.warn(`[booking] Ignored an ID image with size ${buffer.length} for ${reference}.`);
+    throw new Error('The uploaded ID image is invalid or exceeds 3 MB.');
+  }
+
+  const extension = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+  const fileName = `${reference}-id.${extension}`;
+  const storagePath = `ids/${fileName}`;
+  const contentType = `image/${extension === 'jpg' ? 'jpeg' : extension}`;
+
+  const supa = getSupabaseServer();
+  const { error } = await supa.storage.from('custom-requests').upload(storagePath, buffer, { contentType, upsert: false });
+  if (error) throw new Error('The ID image could not be stored. Please retry.');
+  return `storage://custom-requests/${storagePath}`;
+}
+
 // Private attachments are signed only after admin identity was verified.
 async function withReferenceUrls(req, request) {
   async function sign(file, folder) {
@@ -465,6 +496,7 @@ function normalizeBooking(body) {
   if (!Number.isInteger(age) || age < 18 || age > 120) fields.push('age');
   if (!clientRequestId) fields.push('clientRequestId');
   if (!RECEIPT_DATA_URL_PATTERN.test(String(payload.receiptImage || ''))) fields.push('receiptImage');
+  if (!RECEIPT_DATA_URL_PATTERN.test(String(payload.idImage || ''))) fields.push('idImage');
 
   if (fields.length) {
     return { fields, booking: null };
@@ -560,6 +592,13 @@ function normalizeBooking(body) {
       // Downscaled data URL of the uploaded payment proof.
       receiptImage:
         typeof payload.receiptImage === 'string' ? payload.receiptImage : '',
+      idFileName: cleanSingleLine(
+        readPayloadField(payload, ['idFileName', 'id_file_name']),
+        255
+      ),
+      // Downscaled data URL of the uploaded ID verification image.
+      idImage:
+        typeof payload.idImage === 'string' ? payload.idImage : '',
       clientRequestId
     }
   };
@@ -584,9 +623,27 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
   const { fields, booking } = normalizeBooking(req.body);
 
   if (!booking) {
+    // Name the offending fields. A generic "complete the required details"
+    // message made a valid, fully filled form look broken whenever the date
+    // sat outside the booking window or an attachment never converted.
+    const fieldLabels = {
+      fullName: 'full name',
+      email: 'email',
+      service: 'service',
+      serviceType: 'service type',
+      tattooReferenceImage: 'tattoo reference picture',
+      date: 'date',
+      time: 'time',
+      schedule: 'date and time',
+      age: 'age',
+      clientRequestId: 'request token',
+      receiptImage: 'payment proof',
+      idImage: 'ID verification'
+    };
+    const missing = [...new Set(fields)].map((field) => fieldLabels[field] || field);
     return res.status(400).json({
       success: false,
-      error: 'Please complete the required booking details before confirming.',
+      error: `Please complete the required booking details before confirming: ${missing.join(', ')}.`,
       fields
     });
   }
@@ -632,6 +689,7 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
     tattooReferenceFileName,
     tattooReferenceImage,
     receiptImage,
+    idImage,
     ...bookingFields
   } = booking;
 
@@ -653,16 +711,18 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
   // it. Piercings, standard tattoos and custom tattoo requests all start in
   // the review queue and are emailed only after a decision is recorded.
   const initialStatus = 'pending_confirmation';
-  let storedReferenceFile = '', storedReceiptFile = '';
+  let storedReferenceFile = '', storedReceiptFile = '', storedIdFile = '';
   try {
     storedReferenceFile = await persistReferenceImage(reference, tattooReferenceImage, tattooReferenceFileName);
     storedReceiptFile = await persistReceiptImage(reference, receiptImage, bookingFields.receiptFileName);
+    storedIdFile = await persistIdImage(reference, idImage);
   } catch (error) {
     return res.status(503).json({ success: false, error: error.message });
   }
   const record = { ...bookingFields, reference, status: initialStatus,
     tattooFormType, tattooStyle, referenceFileName: tattooReferenceFileName,
     referenceImageUrl: storedReferenceFile, receiptUrl: storedReceiptFile,
+    idUrl: storedIdFile,
     depositStatus: 'pending_verification'
   };
   let storage;
@@ -670,7 +730,7 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
     // The database trigger inserts the review queue row in this same transaction.
     storage = await saveBooking(record);
   } catch (error) {
-    const uploaded = [storedReferenceFile, storedReceiptFile].filter(Boolean)
+    const uploaded = [storedReferenceFile, storedReceiptFile, storedIdFile].filter(Boolean)
       .map(value => value.replace('storage://custom-requests/', ''));
     if (uploaded.length) await getSupabaseServer().storage.from('custom-requests').remove(uploaded);
     if (error.code === '23505') {
@@ -682,6 +742,15 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
     }
     console.error('[booking] Failed to persist booking:', error.message);
     return res.status(503).json({ success: false, error: 'We could not save your booking. Please retry with the same request.' });
+  }
+  if (storedIdFile) {
+    // Older deployments may not have the id_url column yet; the image is
+    // already stored, so linking it must never fail the booking.
+    try {
+      await attachIdImage(reference, storedIdFile);
+    } catch (error) {
+      console.warn('[booking] Could not link the ID image to the booking:', error.message);
+    }
   }
   broadcastBookingsChanged('created', { reference });
   await notifyStudio({ type: 'booking', title: `New booking from ${record.fullName}`,

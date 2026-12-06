@@ -20,6 +20,10 @@ const bookingState = {
   // admin panel can actually display it (the file name alone is not proof).
   receiptImage: '',
   receiptReady: null,
+  // Same prepared-image flow as the payment proof, for the ID upload.
+  idFile: null,
+  idImage: '',
+  idReady: null,
   artist: 'Paulina Vampire',
   reference: '',
   confirmed: false,
@@ -96,8 +100,9 @@ function getUpcomingTimeButton() {
     }
   });
 
-  // Fall back to the first slot when the current time is past the last slot
-  return upcoming || buttons[0];
+  // No fallback: a slot that has already passed today must never be
+  // pre-selected, or the server later rejects the request as invalid.
+  return upcoming;
 }
 
 // Show the selected time without implying the request is confirmed.
@@ -108,8 +113,10 @@ function updateSelectedDateText() {
   const today = getToday();
   const monthName = monthNames[bookingState.selectedMonth] || monthNames[today.month];
   const dayNum = bookingState.selectedDayNum || today.day;
-  const timeStr = bookingState.selectedTime || '09:00 AM';
-  statusEl.innerText = `Selected: ${monthName} ${dayNum} at ${timeStr}`;
+  const timeStr = bookingState.selectedTime;
+  statusEl.innerText = timeStr
+    ? `Selected: ${monthName} ${dayNum} at ${timeStr}`
+    : `Selected: ${monthName} ${dayNum} \u2014 choose a time slot`;
   statusEl.classList.remove('error');
 }
 
@@ -220,6 +227,14 @@ const MINIMUM_AGE = 18;
 const MINIMUM_AGE_MESSAGE =
   'Studio Policy: You must be at least 18 years old to book an appointment.';
 
+// Must match BOOKING_WINDOW_DAYS in services/bookingSchedule.js: the published
+// booking policy allows appointments up to 7 days ahead.
+const BOOKING_WINDOW_DAYS = 7;
+
+// Only these image formats can be decoded in the browser and stored by the
+// server, so an unsupported upload is caught before the request is sent.
+const IMAGE_DATA_URL_PATTERN = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+
 // Age validation that runs while the client types and again on submit.
 function validateAgeField() {
   const field = document.getElementById('age');
@@ -329,6 +344,46 @@ function validateDetails() {
   return isValid;
 }
 
+function parseTimeLabel(label) {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(String(label || '').trim());
+  if (!match) return null;
+
+  let hours = parseInt(match[1], 10) % 12;
+  if (match[3].toUpperCase() === 'PM') hours += 12;
+  return { hours, minutes: parseInt(match[2], 10) };
+}
+
+// Mirrors services/bookingSchedule.js so the customer gets a specific message
+// instead of submitting an appointment the server cannot accept.
+function getScheduleError(dateCell, timeButton) {
+  if (!dateCell || !timeButton) return '';
+
+  const day = Number(dateCell.getAttribute('data-day'));
+  const month = Number(dateCell.getAttribute('data-month'));
+  const year = Number(dateCell.getAttribute('data-year'));
+  const slot = parseTimeLabel(timeButton.getAttribute('data-time') || timeButton.textContent);
+  if (![day, month, year].every(Number.isInteger) || !slot) return '';
+
+  const appointment = new Date(year, month, day, slot.hours, slot.minutes, 0, 0);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const lastBookable = new Date(today);
+  lastBookable.setDate(lastBookable.getDate() + BOOKING_WINDOW_DAYS);
+  // The window is counted in whole days, so the last day stays bookable until
+  // its final time slot.
+  lastBookable.setHours(23, 59, 59, 999);
+
+  if (appointment < today) return 'Please choose today or a future date.';
+  if (appointment > lastBookable) {
+    return `Appointments can be booked up to ${BOOKING_WINDOW_DAYS} days in advance. Please choose an earlier date.`;
+  }
+  if (appointment <= now) {
+    return 'That time has already passed. Please choose a later time or another date.';
+  }
+
+  return '';
+}
+
 // Validate datetime step
 function validateDatetime() {
   const selectedDate = document.querySelector('.day.active-day');
@@ -346,6 +401,13 @@ function validateDatetime() {
     statusEl.classList.add('error');
     return false;
   }
+
+  const scheduleError = getScheduleError(selectedDate, selectedTime);
+  if (scheduleError) {
+    statusEl.innerText = scheduleError;
+    statusEl.classList.add('error');
+    return false;
+  }
   
   // Reset to normal styling
   statusEl.classList.remove('error');
@@ -353,51 +415,112 @@ function validateDatetime() {
   return true;
 }
 
+// True only when the field's own form group is on screen. Hidden service
+// blocks (Piercing/Tattoo/Troubleshooting) must never block a booking.
+function isVisibleGroup(element) {
+  const group = element?.closest('.form-group');
+  if (!group || group.closest('.hidden-field')) return false;
+  return group.offsetParent !== null;
+}
+
+function showUploadError(input, errorId, message) {
+  const errorEl = document.getElementById(errorId);
+  if (errorEl) {
+    errorEl.textContent = message;
+    errorEl.classList.add('show');
+  }
+
+  const group = input?.closest('.form-group');
+  group?.querySelector('.upload-dropzone')?.classList.add('error');
+}
+
+function clearUploadError(input, errorId) {
+  const errorEl = document.getElementById(errorId);
+  if (errorEl) {
+    errorEl.textContent = '';
+    errorEl.classList.remove('show');
+  }
+
+  const group = input?.closest('.form-group');
+  group?.querySelector('.upload-dropzone')?.classList.remove('error');
+}
+
+// A required upload counts only when the browser really holds a file for it (or
+// a prepared preview exists). Checking the dropzone label text was fragile:
+// after one failed submit the label changed, so the next submit passed without
+// a file and the server returned its generic "complete the required details".
+function validateRequiredUpload({ inputId, errorId, message, isPrepared }) {
+  const input = document.getElementById(inputId);
+  const hasFile = Boolean(input?.files && input.files.length);
+  const hasPrepared = typeof isPrepared === 'function' ? Boolean(isPrepared()) : false;
+
+  if (hasFile || hasPrepared) {
+    clearUploadError(input, errorId);
+    return true;
+  }
+
+  showUploadError(input, errorId, message);
+  return false;
+}
+
 // Validate payment step
 function validatePayment() {
   clearAllErrors();
   let isValid = true;
-  
-  // Validate based on service type
-  if (bookingState.serviceType === 'Piercing') {
-    const piercingType = document.getElementById('piercingType').value;
-    if (!piercingType) {
-      showError('piercingType', 'Please select a piercing type.');
+
+  // Service-specific fields: only the block shown for this service is required.
+  const piercingType = document.getElementById('piercingType');
+  if (isVisibleGroup(piercingType) && !piercingType.value) {
+    showError('piercingType', 'Please select a piercing type.');
+    isValid = false;
+  }
+
+  const tattooPlacement = document.getElementById('tattooPlacement');
+  if (isVisibleGroup(tattooPlacement) && !tattooPlacement.value) {
+    showError('tattooPlacement', 'Please select a placement.');
+    isValid = false;
+  }
+
+  // The "Picture of Tattoo" upload is required only on the visible Custom
+  // Tattoo form; the Standard form hides that field entirely.
+  if (isVisibleGroup(document.getElementById('tattooImageInput'))) {
+    if (!validateRequiredUpload({
+      inputId: 'tattooImageInput',
+      errorId: 'tattooImage-error',
+      message: 'Please upload a picture of your tattoo.',
+      isPrepared: () => Boolean(bookingState.tattooReferenceImage)
+    })) {
       isValid = false;
-    }
-  } else if (bookingState.serviceType === 'Tattoo') {
-    const tattooPlacement = document.getElementById('tattooPlacement').value;
-    if (!tattooPlacement) {
-      showError('tattooPlacement', 'Please select a placement.');
-      isValid = false;
-    }
-    // The "Picture of Tattoo" upload is only required for the Custom Tattoo
-    // Booking Form; the Standard Booking Form omits that field entirely.
-    if (bookingState.tattooFormType === 'custom') {
-      const tattooImageLabel = document.getElementById('tattooImageLabel');
-      if (!tattooImageLabel || tattooImageLabel.innerText === 'Upload or Drag your document here') {
-        isValid = false;
-        tattooImageLabel.innerText = 'Please upload a picture of your tattoo.';
-        tattooImageLabel.style.color = 'var(--input-field-error)';
-      }
     }
   }
 
   // Validate payment method
-  const paymentMethod = document.getElementById('paymentMethod').value;
-  if (!paymentMethod) {
+  const paymentMethod = document.getElementById('paymentMethod');
+  if (paymentMethod && !paymentMethod.value) {
     showError('paymentMethod', 'Please select a payment method.');
     isValid = false;
   }
-  
+
   // Validate proof of payment
-  const receiptLabel = document.getElementById('receiptLabel');
-  if (receiptLabel && receiptLabel.innerText === 'Upload or Drag your document here') {
+  if (!validateRequiredUpload({
+    inputId: 'receiptInput',
+    errorId: 'receipt-error',
+    message: 'Please upload your payment receipt.',
+    isPrepared: () => Boolean(bookingState.receiptImage)
+  })) {
     isValid = false;
-    receiptLabel.innerText = 'Please upload your payment receipt.';
-     receiptLabel.style.color = 'var(--input-field-error)';
   }
-  
+
+  // Validate the required ID verification upload
+  if (!validateRequiredUpload({
+    inputId: 'idVerificationInput',
+    errorId: 'idVerification-error',
+    message: 'Please upload your ID so the studio can verify your identity.',
+    isPrepared: () => Boolean(bookingState.idImage)
+  })) {
+    isValid = false;
+  }
+
   return isValid;
 }
 
@@ -481,6 +604,20 @@ function validateAndSubmit() {
     }
   }
 
+  // Re-check every step in order, not just the payment step. The details and
+  // the selected date/time were only validated while walking forward, so a
+  // stale value (or a date outside the booking window) used to reach the
+  // server and come back as its generic "complete the required details" error.
+  if (!validateDetails()) {
+    navigateToStep('details');
+    return;
+  }
+
+  if (!validateDatetime()) {
+    navigateToStep('datetime');
+    return;
+  }
+
   const isValid = validatePayment();
   
   if (isValid) {
@@ -545,6 +682,8 @@ function buildBookingEmailPayload() {
     paymentMethod: document.getElementById('paymentMethod')?.value || bookingState.paymentMethod,
     receiptFileName: bookingState.receiptFile || '',
     receiptImage: bookingState.receiptImage || '',
+    idFileName: bookingState.idFile || '',
+    idImage: bookingState.idImage || '',
     clientRequestId: bookingState.clientRequestId || ''
   };
 }
@@ -1326,6 +1465,29 @@ function handleFileChange(input, labelId) {
     label.style.color = '';
   }
 
+  // A newly selected file clears the previous "please upload" message.
+  const errorEl = input.closest('.form-group')?.querySelector('.field-error');
+  if (errorEl) {
+    errorEl.textContent = '';
+    errorEl.classList.remove('show');
+  }
+  input.closest('.form-group')?.querySelector('.upload-dropzone')?.classList.remove('error');
+
+  // ID verification: same preparation as the payment proof.
+  if (input.id === 'idVerificationInput') {
+    bookingState.idImage = '';
+    bookingState.idReady = buildReferencePreview(file)
+      .then((preview) => {
+        bookingState.idImage = preview;
+        return preview;
+      })
+      .catch((error) => {
+        console.warn('[booking] ID image could not be prepared:', error.message);
+        return '';
+      });
+    return;
+  }
+
   // Payment proof: prepare the image up front so submitting never stalls on it.
   if (input.id === 'receiptInput') {
     bookingState.receiptImage = '';
@@ -1425,21 +1587,37 @@ async function submitBookingRequest() {
     bookingState.specificService = bookingState.serviceType || 'Studio Appointment';
   }
 
-  // Capture receipt file and the latest payment method selection
+  // Capture the uploads and the latest payment method selection.
   const receiptInput = document.getElementById('receiptInput');
+  const idInput = document.getElementById('idVerificationInput');
   bookingState.receiptFile = receiptInput?.files?.[0]?.name || '';
+  bookingState.idFile = idInput?.files?.[0]?.name || '';
 
   // The proof of payment travels with the request so the studio can check it.
   if (bookingState.receiptReady) {
     await bookingState.receiptReady;
     bookingState.receiptReady = null;
   }
-  if (receiptInput?.files?.[0] && !bookingState.receiptImage) {
+  if (receiptInput?.files?.[0] && !IMAGE_DATA_URL_PATTERN.test(bookingState.receiptImage || '')) {
     bookingState.receiptImage = await buildReferencePreview(receiptInput.files[0]).catch(() => '');
   }
-  if (receiptInput?.files?.[0] && !bookingState.receiptImage) {
+  if (!IMAGE_DATA_URL_PATTERN.test(bookingState.receiptImage || '')) {
     bookingState.isSubmitting = false;
     alert('Your payment receipt could not be read. Please upload it again as a JPG, PNG or WebP image.');
+    return;
+  }
+
+  // The ID verification image travels with the request too.
+  if (bookingState.idReady) {
+    await bookingState.idReady;
+    bookingState.idReady = null;
+  }
+  if (idInput?.files?.[0] && !IMAGE_DATA_URL_PATTERN.test(bookingState.idImage || '')) {
+    bookingState.idImage = await buildReferencePreview(idInput.files[0]).catch(() => '');
+  }
+  if (!IMAGE_DATA_URL_PATTERN.test(bookingState.idImage || '')) {
+    bookingState.isSubmitting = false;
+    alert('Your ID image could not be read. Please upload it again as a JPG, PNG or WebP image.');
     return;
   }
   bookingState.paymentMethod =
@@ -1540,6 +1718,12 @@ function startNewBooking() {
   document.getElementById('tattooImageLabel').style.color = '';
   document.getElementById('receiptLabel').innerText = 'Upload or Drag your document here';
   document.getElementById('receiptLabel').style.color = '';
+  document.getElementById('idVerificationLabel').innerText = 'Upload or Drag your document here';
+  document.getElementById('idVerificationLabel').style.color = '';
+  ['receiptInput', 'idVerificationInput', 'tattooImageInput'].forEach((id) => {
+    const input = document.getElementById(id);
+    if (input) input.value = '';
+  });
   
   clearAllErrors();
   
@@ -1563,6 +1747,14 @@ function startNewBooking() {
   bookingState.isSubmitting = false;
   bookingState.paymentMethod = 'GCash';
   bookingState.clientRequestId = '';
+  bookingState.receiptFile = null;
+  bookingState.receiptImage = '';
+  bookingState.receiptReady = null;
+  bookingState.idFile = null;
+  bookingState.idImage = '';
+  bookingState.idReady = null;
+  bookingState.tattooReferenceImage = '';
+  bookingState.tattooReferenceReady = null;
 
   ['sumDate', 'sumTime', 'sumService', 'sumName', 'sumEmail', 'sumPhone', 'noticeEmail']
     .forEach((id) => setSummaryText(id, ''));
@@ -1654,6 +1846,9 @@ function generateCalendarDays(monthIndex, year) {
   
   // Add day cells
   const today = getToday();
+  const todayStart = new Date(today.year, today.month, today.day);
+  const lastBookable = new Date(todayStart);
+  lastBookable.setDate(lastBookable.getDate() + BOOKING_WINDOW_DAYS);
   for (let day = 1; day <= daysInMonth; day++) {
     const dayCell = document.createElement('div');
     dayCell.className = 'day';
@@ -1661,9 +1856,19 @@ function generateCalendarDays(monthIndex, year) {
     dayCell.setAttribute('data-day', day);
     dayCell.setAttribute('data-month', monthIndex);
     dayCell.setAttribute('data-year', year);
+
+    // Mirror the server's booking window: past days and days beyond the
+    // published window can no longer be picked and rejected later.
+    const cellDate = new Date(year, monthIndex, day);
+    const isBookable = cellDate >= todayStart && cellDate <= lastBookable;
+    if (!isBookable) {
+      dayCell.classList.add('is-unavailable');
+      dayCell.setAttribute('aria-disabled', 'true');
+      dayCell.setAttribute('title', 'Outside the booking window');
+    }
     
     // Pre-select today when the current month is displayed
-    if (day === today.day && monthIndex === today.month && year === today.year) {
+    if (isBookable && day === today.day && monthIndex === today.month && year === today.year) {
       dayCell.classList.add('active-day');
       bookingState.selectedDayNum = today.day;
       bookingState.selectedMonth = today.month;
@@ -1671,9 +1876,11 @@ function generateCalendarDays(monthIndex, year) {
     }
     
     // Add click handler for selection
-    dayCell.addEventListener('click', function() {
-      selectCalendarDay(this, day);
-    });
+    if (isBookable) {
+      dayCell.addEventListener('click', function() {
+        selectCalendarDay(this, day);
+      });
+    }
     
     calendarGrid.appendChild(dayCell);
   }

@@ -156,6 +156,33 @@ body {
   font-weight: 600;
 }
 
+/* The down payment notice leads the "Before you book" list, so it gets a
+   highlighted row: brand pink tint, accent rule and the warning icon. */
+.booking-policy-list .booking-policy-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  list-style: none;
+  margin-left: -1.15rem;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--notice-pink-bg);
+  border-radius: 8px;
+  background: rgba(246, 208, 214, 0.16);
+  color: var(--form-card-bg);
+  font-weight: 600;
+}
+
+.booking-policy-list .booking-policy-notice i {
+  margin-top: 0.15rem;
+  color: var(--notice-pink-bg);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.booking-policy-list .booking-policy-notice span {
+  flex: 1;
+}
+
 /* ==========================================================================
    4. TAB NAVIGATION
    ========================================================================== */
@@ -508,6 +535,18 @@ img {
 .day:not(.empty):hover {
   background: rgba(96, 10, 18, 0.1);
   color: var(--tab-btn-active-bg);
+}
+
+/* Days outside the published booking window cannot be selected. */
+.day.is-unavailable {
+  color: rgba(96, 10, 18, 0.35);
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.day.is-unavailable:hover {
+  background: transparent;
+  color: rgba(96, 10, 18, 0.35);
 }
 
 .time-box {
@@ -1410,6 +1449,12 @@ img {
 
 #step-payment .upload-dropzone:hover {
   border-color: #80151A;
+}
+
+#step-payment .upload-dropzone.error {
+  border-color: #80151A;
+  outline: 2px solid #80151A;
+  outline-offset: 1px;
 }
 
 #step-payment .upload-dropzone.receipt-upload {

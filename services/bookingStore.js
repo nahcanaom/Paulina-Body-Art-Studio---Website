@@ -68,6 +68,8 @@ function normalizeBookingRecord(raw) {
     paymentMethod: recordText(record.payment_method || record.paymentMethod || 'Gcash'),
     receiptFileName: recordText(record.receipt_file_name || record.receiptFileName),
     receiptUrl: recordText(record.receipt_url || record.receiptUrl),
+    idFileName: recordText(record.id_file_name || record.idFileName),
+    idUrl: recordText(record.id_url || record.idUrl),
     referenceImageUrl: recordText(record.reference_image_url || record.referenceImageUrl),
     referenceFileName: recordText(record.reference_file_name || record.referenceFileName),
     notes: recordText(record.notes || record.customerNotes || record.specialRequests),
@@ -176,6 +178,28 @@ async function saveBooking(booking) {
     collection: BOOKINGS_TABLE,
     id: data?.[0]?.reference || record.reference
   };
+}
+
+/**
+ * Links the uploaded ID verification image to its booking. The column is
+ * optional, so a deployment that has not run the migration keeps saving
+ * bookings; the image itself is already in storage.
+ */
+async function attachIdImage(reference, idUrl) {
+  const target = String(reference || '').trim();
+  if (!target || !idUrl) return false;
+
+  const { error } = await getSupabase()
+    .from(BOOKINGS_TABLE)
+    .update({ id_url: idUrl, updated_at: new Date().toISOString() })
+    .eq('reference', target);
+
+  if (error) {
+    console.warn('[bookingStore] Could not attach the ID image:', error.message);
+    return false;
+  }
+
+  return true;
 }
 
 /**
@@ -321,6 +345,7 @@ module.exports = {
   getStorageMode,
   normalizeBookingRecord,
   saveBooking,
+  attachIdImage,
   findBookingByClientRequestId,
   updateBookingDelivery,
   readAllBookings,

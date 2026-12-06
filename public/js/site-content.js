@@ -882,17 +882,33 @@ function applyBookingInfo(booking) {
     ['On the day', booking.arrivalInstructions]
   ].filter(([, value]) => hasText(value));
 
-  if (!policies.length) {
+  // The down payment note opens the list so it is the first thing a client
+  // reads, with the highlighted notice styling from booking.css.
+  let depositNotice = '';
+  if (hasText(booking.depositAmount) || hasText(booking.depositNote)) {
+    const amount = hasText(booking.depositAmount) ? `\u20B1${booking.depositAmount.trim()}` : 'A';
+    const note = hasText(booking.depositNote) ? booking.depositNote.trim() : '';
+    const noticeText = `${amount} down payment required to secure your slot.${
+      note ? ` ${note}` : ''
+    }`;
+    depositNotice =
+      `<li class="booking-policy-notice"><i class="ph-fill ph-warning-circle" aria-hidden="true"></i>` +
+      `<span>${escapeHtml(noticeText)}</span></li>`;
+  }
+
+  if (!policies.length && !depositNotice) {
     panel.hidden = true;
     return;
   }
 
-  policyList.innerHTML = policies
-    .map(
-      ([label, value]) =>
-        `<li><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value.trim())}</li>`
-    )
-    .join('');
+  policyList.innerHTML =
+    depositNotice +
+    policies
+      .map(
+        ([label, value]) =>
+          `<li><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value.trim())}</li>`
+      )
+      .join('');
   panel.hidden = false;
 }
 
