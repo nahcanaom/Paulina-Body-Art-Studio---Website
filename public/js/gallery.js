@@ -370,11 +370,11 @@
           </div>
         `;
 
-        card.addEventListener('click', () => openModal(item));
+        card.addEventListener('click', () => openModal(item, card));
         card.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            openModal(item);
+            openModal(item, card);
           }
         });
 
@@ -388,12 +388,40 @@
   }
 
   /**
-   * Modal Lightbox Functionality
+   * Shared photo viewer data for one gallery item. Mirrors the home page: the
+   * photograph opens without a frame, with its category as the caption and the
+   * book-an-appointment action underneath.
    */
-  function openModal(item) {
-    if (!modalOverlay || !imageModal) return;
+  function viewerPayload(item, trigger) {
+    const bodyPart = bodyPartFor(item);
+    return {
+      src: mediaUrl(item.imageUrl),
+      alt: item.altText || item.title || bodyPart,
+      title: displayTitleFor(item) || bodyPart,
+      caption: `${bodyPart} \u00b7 ${item.subcategory || item.category}`,
+      description: item.altText || '',
+      ctaLabel: 'Book an Appointment for this Style \u2192',
+      ctaHref: `booking.html?service=${encodeURIComponent(item.title || bodyPart)}`,
+      trigger,
+      frameless: true
+    };
+  }
 
+  /**
+   * Photo enlargement. The gallery uses the same shared viewer as the home
+   * page photographs (click to open, Escape/backdrop to close, no card around
+   * the picture). The older in-page modal stays as a fallback for the moment
+   * before the viewer module has finished loading.
+   */
+  function openModal(item, trigger) {
     openItemId = item.id;
+
+    if (window.paulinaPhotoViewer?.open) {
+      window.paulinaPhotoViewer.open(viewerPayload(item, trigger));
+      return;
+    }
+
+    if (!modalOverlay || !imageModal) return;
     modalImage.src = mediaUrl(item.imageUrl);
     modalImage.alt = item.altText || item.title;
     modalTitle.textContent = displayTitleFor(item) || bodyPartFor(item);
@@ -426,6 +454,7 @@
 
   function closeModal() {
     openItemId = null;
+    window.paulinaPhotoViewer?.close();
     if (!modalOverlay) return;
     modalOverlay.classList.remove('active');
     modalOverlay.setAttribute('aria-hidden', 'true');
@@ -437,9 +466,32 @@
    * the photo still exists, or close it if the admin deleted/unpublished it.
    */
   function syncOpenModal() {
-    if (!openItemId || !modalOverlay?.classList.contains('active')) return;
+    if (!openItemId) return;
 
     const item = publishedWorks.find((entry) => String(entry.id) === String(openItemId));
+    const sharedOverlay = document.querySelector('.photo-viewer.is-open');
+
+    if (sharedOverlay) {
+      if (!item) {
+        closeModal();
+        return;
+      }
+
+      const bodyPart = bodyPartFor(item);
+      const image = sharedOverlay.querySelector('.photo-viewer__image');
+      if (image) {
+        image.src = mediaUrl(item.imageUrl);
+        image.alt = item.altText || item.title || bodyPart;
+      }
+      const title = sharedOverlay.querySelector('.photo-viewer__title');
+      if (title) title.textContent = displayTitleFor(item) || bodyPart;
+      const caption = sharedOverlay.querySelector('.photo-viewer__caption');
+      if (caption) caption.textContent = `${bodyPart} \u00b7 ${item.subcategory || item.category}`;
+      return;
+    }
+
+    if (!modalOverlay?.classList.contains('active')) return;
+
     if (!item) {
       closeModal();
       return;
