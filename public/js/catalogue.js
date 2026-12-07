@@ -71,36 +71,74 @@ async function loadProducts() {
   renderProducts();
 }
 
+/**
+ * Re-reads the published catalogue and repaints it, keeping the size the
+ * visitor had picked and the product modal they had open.
+ */
+async function refreshCatalogueFromServer() {
+  const data = await readPublicContent('catalogue');
+  if (!data.success || !Array.isArray(data.items)) return;
+
+  const activeMap = new Map();
+  products.forEach((p) => {
+    if (p.activeSize) activeMap.set(String(p.id), p.activeSize);
+  });
+  products = data.items.map((item) => {
+    const norm = normalizeCatalogProduct(item);
+    if (activeMap.has(String(norm.id))) {
+      norm.activeSize = activeMap.get(String(norm.id));
+    }
+    return norm;
+  });
+  renderProducts();
+  if (currentModalProductId) {
+    const modalProd = products.find((p) => String(p.id) === String(currentModalProductId));
+    if (modalProd) {
+      openOrderModal(modalProd.id);
+    }
+  }
+}
+
+/**
+ * Real-time catalogue updates. Supabase Realtime is the primary channel: it
+ * works on the hosted (Vercel) deployment, where the Express SSE endpoint is
+ * disabled, and it also catches changes made directly in Supabase. The SSE
+ * stream stays as a fallback for the self-hosted server.
+ */
+async function initSupabaseRealtime() {
+  try {
+    if (!window.paulinaSupabase) {
+      await import('./supabase-config.js');
+    }
+    const client = window.paulinaSupabase;
+    if (!client) return;
+
+    client
+      .channel('public-catalogue-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'jewelry_catalogue' }, () => {
+        refreshCatalogueFromServer().catch((err) => {
+          console.warn('[catalogue] Realtime refresh failed:', err.message);
+        });
+      })
+      .subscribe();
+  } catch (err) {
+    console.warn('[catalogue] Supabase Realtime not available:', err);
+  }
+}
+
 function initRealtimeSync() {
   try {
     const evtSource = new EventSource(window.paulinaApiUrl('/api/catalogue/stream'));
-    evtSource.addEventListener('catalogue_change', async () => {
-      console.log('[SSE] Synchronizing catalogue updates from admin...');
-      const data = await readPublicContent('catalogue');
-      if (data.success && Array.isArray(data.items)) {
-        const activeMap = new Map();
-        products.forEach((p) => {
-          if (p.activeSize) activeMap.set(String(p.id), p.activeSize);
-        });
-          products = data.items.map((item) => {
-            const norm = normalizeCatalogProduct(item);
-            if (activeMap.has(String(norm.id))) {
-              norm.activeSize = activeMap.get(String(norm.id));
-            }
-            return norm;
-          });
-          renderProducts();
-          if (currentModalProductId) {
-            const modalProd = products.find((p) => String(p.id) === String(currentModalProductId));
-            if (modalProd) {
-              openOrderModal(modalProd.id);
-            }
-          }
-        }
+    evtSource.addEventListener('catalogue_change', () => {
+      refreshCatalogueFromServer().catch((err) => {
+        console.warn('[SSE] Catalogue refresh failed:', err.message);
+      });
     });
   } catch (err) {
     console.warn('[SSE] Catalogue sync not supported:', err);
   }
+
+  initSupabaseRealtime();
 }
 
 document.addEventListener("DOMContentLoaded", async () => {

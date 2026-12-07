@@ -547,6 +547,31 @@
     } catch (err) {
       console.warn('[gallery-sse] Realtime stream unavailable:', err);
     }
+
+    initSupabaseRealtime();
+  }
+
+  /**
+   * Supabase Realtime catches admin and direct-Supabase changes even where the
+   * Express SSE stream is unavailable (the hosted Vercel deployment answers
+   * the stream with 204). The SSE stream and poll stay as fallbacks.
+   */
+  async function initSupabaseRealtime() {
+    try {
+      if (!window.paulinaSupabase) {
+        await import('./supabase-config.js');
+      }
+      const client = window.paulinaSupabase;
+      if (!client) return;
+
+      client
+        .channel('public-gallery-realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'gallery_images' }, () => fetchWorks())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'gallery_items' }, () => fetchWorks())
+        .subscribe();
+    } catch (err) {
+      console.warn('[gallery] Supabase Realtime not available:', err);
+    }
   }
 
   /**
