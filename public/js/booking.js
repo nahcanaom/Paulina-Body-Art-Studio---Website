@@ -1339,7 +1339,7 @@ function selectCalendarDay(element, dayNum) {
 let slotRequestId = 0;
 let slotAvailabilityReady = false;
 
-async function syncLockedTimeSlots() {
+async function syncLockedTimeSlots({ silent = false } = {}) {
   const dateStr = bookingState.selectedDate;
   if (!dateStr) return;
   const requestId = ++slotRequestId;
@@ -1420,9 +1420,14 @@ async function syncLockedTimeSlots() {
     }
   } catch (error) {
     if (requestId !== slotRequestId) return;
+    // A background refresh must not replace the customer's message with a
+    // connection error while they are still filling in the form.
     const statusEl = document.getElementById('selectedDateText');
-    if (statusEl) { statusEl.innerText = 'Availability could not be checked. Please retry shortly.'; statusEl.classList.add('error'); }
-    console.warn('[booking] Could not synchronize locked slots:', error);
+    if (statusEl && !silent) {
+      statusEl.innerText = 'Availability could not be checked. Please retry shortly.';
+      statusEl.classList.add('error');
+    }
+    if (!silent) console.warn('[booking] Could not synchronize locked slots:', error);
   }
 }
 
@@ -2007,6 +2012,44 @@ async function syncMonthAvailability() {
     console.warn('[booking] Could not load the month availability:', error);
   }
 }
+
+// Keep the customer calendar aligned with the master calendar while the page
+// stays open. A pending request, confirmation, cancellation or admin edit
+// changes the same availability data, so the month and its time slots are
+// refreshed without making the customer reload the page.
+const AVAILABILITY_REFRESH_MS = 10000;
+let availabilityRefreshActive = false;
+
+async function refreshBookingAvailability() {
+  if (
+    document.hidden ||
+    availabilityRefreshActive ||
+    bookingState.confirmed ||
+    bookingState.isSubmitting ||
+    !document.querySelector('.calendar-grid .day[data-day]')
+  ) {
+    return;
+  }
+
+  availabilityRefreshActive = true;
+  const dateBeforeRefresh = bookingState.selectedDate;
+  try {
+    await syncMonthAvailability();
+    // syncMonthAvailability may already move the selection to another day when
+    // the old one became full; that path refreshes its own slots.
+    if (bookingState.selectedDate && bookingState.selectedDate === dateBeforeRefresh) {
+      await syncLockedTimeSlots({ silent: true });
+    }
+  } finally {
+    availabilityRefreshActive = false;
+  }
+}
+
+window.setInterval(refreshBookingAvailability, AVAILABILITY_REFRESH_MS);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshBookingAvailability();
+});
+window.addEventListener('focus', refreshBookingAvailability);
 
 // Initialize page on load
 // Payment QR codes live in assets/images and are branded cards per method. The

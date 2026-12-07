@@ -7,7 +7,16 @@ const DEFAULT_SUPABASE_URL = 'https://celusvfynfnszmhjgqwj.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_NlHs6PG9x_HHfCDUKOlArQ_pM41Bn7g';
 const BOOKINGS_TABLE = 'bookings';
 // Statuses that occupy a slot or count towards the studio's daily capacity.
-const ACTIVE_BOOKING_STATUSES = ['confirmed', 'pending_confirmation', 'late', 'completed'];
+// Keep this aligned with the master calendar's visible statuses so a date the
+// customer sees as fully booked is never empty on the admin side.
+const ACTIVE_BOOKING_STATUSES = [
+  'confirmed',
+  'pending_confirmation',
+  'pending',
+  'late',
+  'latearrival',
+  'completed'
+];
 // The studio accepts at most three appointments per day.
 const DAILY_SLOT_LIMIT = 3;
 

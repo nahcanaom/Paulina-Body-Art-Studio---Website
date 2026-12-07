@@ -121,6 +121,8 @@
   --status-noshow-text: #ffffff;
   --status-late-bg: #e67e22;
   --status-late-text: #ffffff;
+  --status-pending-bg: #f3d9a4;
+  --status-pending-text: #5c350c;
 }
 
 /* ==========================================================================
@@ -791,6 +793,13 @@ img {
   opacity: 0.92;
 }
 
+/* Pending requests hold a slot but are not confirmed yet, so they stay in the
+   service colour with a dashed outline instead of looking like a booking. */
+.cal-chip.chip-pending {
+  box-shadow: inset 0 0 0 1.5px rgba(92, 53, 12, 0.75);
+  border: 1px dashed rgba(92, 53, 12, 0.55);
+}
+
 /* Bottom Legend Bar */
 .cal-legend {
   display: flex;
@@ -1096,6 +1105,12 @@ img {
 .detail-status-badge.status-late {
   background: var(--status-late-bg);
   color: var(--status-late-text);
+}
+
+.status-pending,
+.detail-status-badge.status-pending {
+  background: var(--status-pending-bg);
+  color: var(--status-pending-text);
 }
 
 /* Generic status badge for cards */

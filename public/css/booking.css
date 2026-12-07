@@ -1199,6 +1199,17 @@ img {
   font-size: 0.82rem;
 }
 
+.datetime-card .calendar-note {
+  width: 100%;
+  max-width: 350px;
+  margin: 10px auto 0;
+  font-family: var(--font-general);
+  font-size: 0.62rem;
+  line-height: 1.35;
+  color: rgba(42, 16, 21, 0.62);
+  text-align: center;
+}
+
 .datetime-card .day-name {
   padding: 0 0 12px;
   font-family: var(--font-general);
