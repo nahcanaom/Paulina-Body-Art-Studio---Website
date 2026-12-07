@@ -2014,9 +2014,9 @@ async function syncMonthAvailability() {
 }
 
 // Keep the customer calendar aligned with the master calendar while the page
-// stays open. A pending request, confirmation, cancellation or admin edit
-// changes the same availability data, so the month and its time slots are
-// refreshed without making the customer reload the page.
+// stays open. A new pending request locks its own time slot, while an approval
+// or cancellation changes the day's approved count. Both the month and its time
+// slots are refreshed without making the customer reload the page.
 const AVAILABILITY_REFRESH_MS = 10000;
 let availabilityRefreshActive = false;
 

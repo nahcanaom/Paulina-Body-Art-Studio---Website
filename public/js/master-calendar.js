@@ -7,12 +7,11 @@
  * appointments.
  *
  * Responsibilities:
- *   - Fetch and normalize real, existing bookings. Pending requests are shown
- *     because they count towards the customer booking form's daily capacity;
+ *   - Fetch and normalize real, existing bookings; pending requests and
  *     cancelled records are excluded.
  *   - Sync the calendar to the current date on load and after midnight, and
- *     auto-select the next upcoming appointment.
- *   - Display booking states: Pending, Confirmed, Completed, No-Show, Late Arrival.
+ *     auto-select the next upcoming confirmed appointment.
+ *   - Display booking states: Completed, Confirmed, Cancelled, No-Show, Late Arrival.
  *   - Service color coding: Tattoo (pink), Piercing (maroon), Troubleshooting (amber).
  *   - Interactive right-side detail panel with full booking metadata.
  *   - Booking management: Edit status/details, mark cancelled, delete permanently.
@@ -46,19 +45,9 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 // Studio opening hours used when a week/day has no bookings to widen the range.
 const DEFAULT_HOURS = { start: 9, end: 18 };
 
-// The customer booking form counts pending requests towards the three-per-day
-// capacity, so the master calendar must show them too. Otherwise a date can look
-// fully booked to the customer while the admin sees an empty day. Cancelled
-// records stay out because they do not hold a slot.
-const CALENDAR_STATUSES = new Set([
-  'confirmed',
-  'completed',
-  'late',
-  'latearrival',
-  'noshow',
-  'pending',
-  'pendingconfirmation'
-]);
+// Accepted appointments plus no-show outcomes belong on the master calendar.
+// Pending requests and cancelled records stay out.
+const CALENDAR_STATUSES = new Set(['confirmed', 'completed', 'late', 'latearrival', 'noshow']);
 const CALENDAR_STATUS_QUERY = Array.from(CALENDAR_STATUSES).join(',');
 
 function statusKey(status) {
@@ -142,8 +131,7 @@ function formatStatusLabel(status) {
     case 'noshow': return 'No-Show';
     case 'late':
     case 'latearrival': return 'Late Arrival';
-    case 'pendingconfirmation':
-    case 'pending': return 'Pending';
+    case 'pendingconfirmation': return 'Pending';
     default: return status || 'Confirmed';
   }
 }
@@ -158,8 +146,6 @@ function getStatusClass(status) {
     case 'noshow': return 'status-noshow';
     case 'late':
     case 'latearrival': return 'status-late';
-    case 'pendingconfirmation':
-    case 'pending': return 'status-pending';
     default: return 'status-confirmed';
   }
 }
@@ -500,7 +486,7 @@ function updateNotice() {
 
   if (state.bookings.length === 0) {
     notice.hidden = false;
-    notice.textContent = 'No bookings have been recorded yet. Pending requests are included because they hold a slot; cancelled appointments are not shown here.';
+    notice.textContent = 'No confirmed bookings have been recorded yet. Pending requests and cancelled appointments are not shown here.';
     return;
   }
 
@@ -667,11 +653,7 @@ function renderMonthGrid() {
 function createBookingChip(booking, day) {
   const chip = document.createElement('button');
   chip.type = 'button';
-  const bookingStatus = statusKey(booking.status);
-  const pendingClass = bookingStatus === 'pending' || bookingStatus === 'pendingconfirmation'
-    ? ' chip-pending'
-    : '';
-  chip.className = `cal-chip ${getServiceChipClass(booking.serviceType)}${pendingClass}`.trim();
+  chip.className = `cal-chip ${getServiceChipClass(booking.serviceType)}`.trim();
   chip.setAttribute('data-reference', booking.reference);
   chip.title = `${booking.fullName} · ${booking.serviceType} · ${formatStatusLabel(booking.status)}`;
   chip.setAttribute(

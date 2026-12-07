@@ -6,10 +6,13 @@ const { bookingDate, bookingTime } = require('./bookingSchedule');
 const DEFAULT_SUPABASE_URL = 'https://celusvfynfnszmhjgqwj.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_NlHs6PG9x_HHfCDUKOlArQ_pM41Bn7g';
 const BOOKINGS_TABLE = 'bookings';
-// Statuses that occupy a slot or count towards the studio's daily capacity.
-// Keep this aligned with the master calendar's visible statuses so a date the
-// customer sees as fully booked is never empty on the admin side.
-const ACTIVE_BOOKING_STATUSES = [
+// Only approved appointments count towards the studio's daily capacity, so a
+// date with pending requests alone stays open on the customer calendar and
+// matches the approved bookings shown on the master calendar.
+const APPROVED_BOOKING_STATUSES = ['confirmed', 'late', 'latearrival', 'completed'];
+// A pending request does not fill the whole day, but it still holds its chosen
+// time so the same slot cannot be reserved twice while the studio reviews it.
+const SLOT_HOLDING_STATUSES = [
   'confirmed',
   'pending_confirmation',
   'pending',
@@ -334,6 +337,7 @@ async function deleteBooking(reference) {
 
 /**
  * Returns locked time slots for a specific date and artist directly from Supabase.
+ * Pending requests lock only their own time slot; they do not close the date.
  */
 async function getLockedSlots(date, artist = '') {
   const normalizedDate = bookingDate(date);
@@ -344,7 +348,7 @@ async function getLockedSlots(date, artist = '') {
     .from(BOOKINGS_TABLE)
     .select('time, date, artist, status')
     .eq('date', normalizedDate)
-    .in('status', ACTIVE_BOOKING_STATUSES);
+    .in('status', SLOT_HOLDING_STATUSES);
 
   const { data, error } = await query;
   if (error) {
@@ -364,9 +368,10 @@ async function getLockedSlots(date, artist = '') {
 }
 
 /**
- * Summarises one day's bookings for the public booking form. The count covers
- * every artist, because the three-appointment limit is a studio-wide cap; the
- * slot list is per artist, matching getLockedSlots.
+ * Summarises one day's approved bookings for the public booking form. Pending
+ * requests are ignored so they cannot grey out a date the master calendar shows
+ * as open. The count covers every artist because the three-appointment limit is
+ * a studio-wide cap; the slot list is per artist, matching getLockedSlots.
  */
 async function getDayAvailability(date) {
   const normalizedDate = bookingDate(date);
@@ -378,7 +383,7 @@ async function getDayAvailability(date) {
     .from(BOOKINGS_TABLE)
     .select('time, artist, status')
     .eq('date', normalizedDate)
-    .in('status', ACTIVE_BOOKING_STATUSES);
+    .in('status', APPROVED_BOOKING_STATUSES);
 
   if (error) {
     console.warn('[bookingStore] Could not fetch day availability from Supabase:', error.message);
@@ -397,7 +402,8 @@ async function getDayAvailability(date) {
 
 /**
  * Returns `{ 'YYYY-MM-DD': { count, full, limit } }` for a calendar month so
- * the booking calendar can disable every day that reached the daily limit.
+ * the booking calendar can disable every day that reached the approved-booking
+ * limit. Pending requests remain visible only by their locked time slot.
  */
 async function getMonthAvailability(year, month) {
   const y = Number(year);
@@ -416,7 +422,7 @@ async function getMonthAvailability(year, month) {
     .select('date, time, status')
     .gte('date', first)
     .lte('date', last)
-    .in('status', ACTIVE_BOOKING_STATUSES);
+    .in('status', APPROVED_BOOKING_STATUSES);
 
   if (error) {
     console.warn('[bookingStore] Could not fetch month availability from Supabase:', error.message);
