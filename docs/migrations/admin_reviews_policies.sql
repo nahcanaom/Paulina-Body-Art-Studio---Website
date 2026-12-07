@@ -7,9 +7,8 @@
 -- only their own review. The Admin > Reviews CMS needs to read every review
 -- (including hidden ones) and edit or delete any of them.
 --
--- Access is granted by email claim so the studio admin account can manage the
--- reviews from html/admin-side/admin-editweb.html. Replace or extend the list
--- below if the studio uses more than one admin address.
+-- Access is granted by the single studio admin email claim so the admin account
+-- can manage the reviews from html/admin-side/admin-editweb.html.
 --
 -- Safe to re-run: every statement is idempotent.
 -- =============================================================================
@@ -19,10 +18,7 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 AS $$
-    SELECT coalesce(lower(auth.jwt() ->> 'email'), '') IN (
-        'paulinabodyartstudio@gmail.com'
-    )
-    OR coalesce(lower(auth.jwt() -> 'app_metadata' ->> 'role'), '') = 'admin';
+    SELECT coalesce(lower(auth.jwt() ->> 'email'), '') = 'paulinabodyartstudio@gmail.com';
 $$;
 
 DROP POLICY IF EXISTS "Studio admins read every review" ON public.reviews;

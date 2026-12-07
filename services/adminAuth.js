@@ -1,5 +1,9 @@
 'use strict';
 
+// One administrator account. Kept here (not in ADMIN_EMAILS) so a stale
+// environment value cannot grant admin to another address.
+const STUDIO_ADMIN_EMAILS = ['paulinabodyartstudio@gmail.com'];
+
 function createAdminAuth(getClient) {
   return async (req, res, next) => {
     const token = /^Bearer (\S+)$/i.exec(req.get('Authorization') || '')?.[1];
@@ -10,9 +14,8 @@ function createAdminAuth(getClient) {
       if (error || !user || !user.email_confirmed_at) {
         return res.status(401).json({ success: false, error: 'Your session expired. Please sign in again.' });
       }
-      const emails = (process.env.ADMIN_EMAILS || 'paulinabodyartstudio@gmail.com')
-        .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
-      if (user.app_metadata?.role !== 'admin' && !emails.includes(String(user.email || '').toLowerCase())) {
+      const email = String(user.email || '').trim().toLowerCase();
+      if (!STUDIO_ADMIN_EMAILS.includes(email)) {
         return res.status(403).json({ success: false, error: 'Studio admin access is required.' });
       }
       req.adminUser = user;

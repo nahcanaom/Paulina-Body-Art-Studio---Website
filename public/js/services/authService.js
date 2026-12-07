@@ -24,10 +24,18 @@ export { isAuthConfigured };
 
 const metadataOf = (user) => user?.user_metadata || {};
 
+/**
+ * The studio has one administrator account. The email allowlist is the single
+ * source of truth: a Supabase app_metadata role on another account must not
+ * send that visitor to the admin dashboard, which is what made a non-admin
+ * sign-in land on the admin side.
+ */
+export const STUDIO_ADMIN_EMAILS = ['paulinabodyartstudio@gmail.com'];
+
 export function isStudioAdmin(user) {
   const raw = user?.raw || user;
-  return raw?.app_metadata?.role === 'admin' ||
-    ['paulinabodyartstudio@gmail.com', 'faye08022005@gmail.com'].includes(String(raw?.email || '').toLowerCase());
+  const email = String(raw?.email || '').trim().toLowerCase();
+  return STUDIO_ADMIN_EMAILS.includes(email);
 }
 
 /**

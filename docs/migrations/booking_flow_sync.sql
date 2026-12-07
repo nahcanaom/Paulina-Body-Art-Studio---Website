@@ -16,10 +16,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS booking_active_slot_unique ON public.bookings
 
 CREATE OR REPLACE FUNCTION public.is_studio_admin() RETURNS boolean
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
-  SELECT auth.uid() IS NOT NULL AND (
-    coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
-    OR lower(coalesce(auth.jwt() ->> 'email', '')) IN ('paulinabodyartstudio@gmail.com', 'faye08022005@gmail.com')
-  );
+  SELECT auth.uid() IS NOT NULL AND
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'paulinabodyartstudio@gmail.com';
 $$;
 
 -- The server verifies admin identity. Browser reads are admin-only for realtime.

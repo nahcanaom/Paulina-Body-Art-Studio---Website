@@ -20,10 +20,8 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-    SELECT coalesce(lower(auth.jwt() ->> 'email'), '') IN (
-        'paulinabodyartstudio@gmail.com'
-    )
-    OR coalesce(lower(auth.jwt() -> 'app_metadata' ->> 'role'), '') = 'admin';
+    SELECT coalesce(lower(auth.jwt() ->> 'email'), '') =
+        'paulinabodyartstudio@gmail.com';
 $$;
 
 -- Email existence checker for client auth
