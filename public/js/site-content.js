@@ -876,7 +876,7 @@ function applyBookingInfo(booking) {
   if (!panel || !policyList) return;
 
   const policies = [
-    ['Booking window', booking.leadTime],
+    ['Advance booking', booking.leadTime],
     ['Rescheduling', booking.reschedulePolicy],
     ['Cancellations', booking.cancellationPolicy],
     ['On the day', booking.arrivalInstructions]

@@ -305,7 +305,7 @@ function bookingDefaults() {
   return {
     intro: 'Choose your service, date and time, then submit the form to request an appointment.',
     depositAmount: '500',
-    leadTime: 'Up to 60 days in advance',
+    leadTime: 'You can book any available date shown on the calendar.',
     depositNote: 'A reservation deposit is required to secure your appointment and is deducted from the final bill.',
     cancellationPolicy: 'Booking deposits are non-refundable. Cancellations made within 24 hours require a new deposit to rebook.',
     reschedulePolicy: 'Rescheduling requests must be sent at least 48 hours before your appointment. You may reschedule once.',

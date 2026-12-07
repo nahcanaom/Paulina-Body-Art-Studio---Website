@@ -227,10 +227,6 @@ const MINIMUM_AGE = 18;
 const MINIMUM_AGE_MESSAGE =
   'Studio Policy: You must be at least 18 years old to book an appointment.';
 
-// Must match BOOKING_WINDOW_DAYS in services/bookingSchedule.js: the published
-// booking policy allows appointments up to 7 days ahead.
-const BOOKING_WINDOW_DAYS = 7;
-
 // Only these image formats can be decoded in the browser and stored by the
 // server, so an unsupported upload is caught before the request is sent.
 const IMAGE_DATA_URL_PATTERN = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i;
@@ -367,16 +363,8 @@ function getScheduleError(dateCell, timeButton) {
   const appointment = new Date(year, month, day, slot.hours, slot.minutes, 0, 0);
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const lastBookable = new Date(today);
-  lastBookable.setDate(lastBookable.getDate() + BOOKING_WINDOW_DAYS);
-  // The window is counted in whole days, so the last day stays bookable until
-  // its final time slot.
-  lastBookable.setHours(23, 59, 59, 999);
 
   if (appointment < today) return 'Please choose today or a future date.';
-  if (appointment > lastBookable) {
-    return `Appointments can be booked up to ${BOOKING_WINDOW_DAYS} days in advance. Please choose an earlier date.`;
-  }
   if (appointment <= now) {
     return 'That time has already passed. Please choose a later time or another date.';
   }
@@ -606,7 +594,7 @@ function validateAndSubmit() {
 
   // Re-check every step in order, not just the payment step. The details and
   // the selected date/time were only validated while walking forward, so a
-  // stale value (or a date outside the booking window) used to reach the
+  // stale value (or a past date) used to reach the
   // server and come back as its generic "complete the required details" error.
   if (!validateDetails()) {
     navigateToStep('details');
@@ -1884,8 +1872,6 @@ function generateCalendarDays(monthIndex, year) {
   // Add day cells
   const today = getToday();
   const todayStart = new Date(today.year, today.month, today.day);
-  const lastBookable = new Date(todayStart);
-  lastBookable.setDate(lastBookable.getDate() + BOOKING_WINDOW_DAYS);
   for (let day = 1; day <= daysInMonth; day++) {
     const dayCell = document.createElement('div');
     dayCell.className = 'day';
@@ -1894,14 +1880,14 @@ function generateCalendarDays(monthIndex, year) {
     dayCell.setAttribute('data-month', monthIndex);
     dayCell.setAttribute('data-year', year);
 
-    // Mirror the server's booking window: past days and days beyond the
-    // published window can no longer be picked and rejected later.
+    // Mirror the server: only dates that have already passed are unavailable.
+    // Any future date without approved bookings can still be selected.
     const cellDate = new Date(year, monthIndex, day);
-    const isBookable = cellDate >= todayStart && cellDate <= lastBookable;
+    const isBookable = cellDate >= todayStart;
     if (!isBookable) {
       dayCell.classList.add('is-unavailable');
       dayCell.setAttribute('aria-disabled', 'true');
-      dayCell.setAttribute('title', 'Outside the booking window');
+      dayCell.setAttribute('title', 'Past dates cannot be booked');
     }
     
     // Pre-select today when the current month is displayed

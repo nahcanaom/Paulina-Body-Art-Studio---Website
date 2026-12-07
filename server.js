@@ -677,7 +677,7 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
   if (!booking) {
     // Name the offending fields. A generic "complete the required details"
     // message made a valid, fully filled form look broken whenever the date
-    // sat outside the booking window or an attachment never converted.
+    // was in the past or an attachment never converted.
     const fieldLabels = {
       fullName: 'full name',
       email: 'email',
