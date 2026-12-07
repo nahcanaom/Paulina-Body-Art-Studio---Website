@@ -5,6 +5,7 @@ const { isDemo } = require('./services/demoContent');
 const path = require('node:path');
 // server.js now sits at the project root, beside the directories it serves.
 const PROJECT_ROOT = path.resolve(__dirname);
+// Load environment variables
 require('dotenv').config({ path: path.join(PROJECT_ROOT, '.env'), quiet: true });
 
 const crypto = require('node:crypto');
@@ -1522,6 +1523,16 @@ app.get('/api/gallery/stream', (req, res) => {
 // Public gallery endpoint for published works. Admin writes must be visible on
 // the next request, so this response is never served from a stale cache.
 app.get('/api/gallery', async (req, res) => {
+  if (isDemo()) {
+    try {
+      const demoData = require(path.join(PROJECT_ROOT, 'data', 'demo', 'gallery.json'));
+      return res.json({ success: true, count: demoData.length, images: demoData });
+    } catch (e) {
+      console.warn('[gallery] Demo data load failed:', e.message);
+      // fall back to live mode if demo data missing
+    }
+  }
+
   try {
     const category = req.query.category || 'all';
     const images = await getPublishedImages(category);
@@ -1760,6 +1771,17 @@ app.get('/api/catalogue/stream', (req, res) => {
 
 // Public catalogue endpoint for published piercings & jewelry
 app.get('/api/catalogue', async (req, res) => {
+  // Demo mode: serve static sample data instead of Supabase
+  if (isDemo()) {
+    try {
+      const demoData = require(path.join(PROJECT_ROOT, 'data', 'demo', 'catalogue.json'));
+      return res.json({ success: true, count: demoData.length, items: demoData });
+    } catch (e) {
+      console.warn('[catalogue] Demo data load failed:', e.message);
+      // fall back to live mode if demo data missing
+    }
+  }
+
   try {
     const category = req.query.category || 'all';
     const items = await getPublishedCatalogue(category);
