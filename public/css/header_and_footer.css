@@ -1075,6 +1075,39 @@ a {
   transform: scale(1);
 }
 
+/* Home gallery photos (hero promotions, the price list, the studio shots and
+   the artist portraits) open without the surrounding card: no panel, border,
+   rounding or shadow, so the photograph sits directly on the dimmed page. */
+.photo-viewer--frameless .photo-viewer__box {
+  max-width: min(92vw, 560px);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.photo-viewer--frameless .photo-viewer__media {
+  margin-bottom: 14px;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.photo-viewer--frameless .photo-viewer__image {
+  border-radius: 0;
+  max-height: min(70vh, 640px);
+}
+
+/* No card to sit in, so the close button rides just above the photograph. */
+.photo-viewer--frameless .photo-viewer__close {
+  top: -42px;
+  right: 0;
+  font-size: 2rem;
+  opacity: 0.85;
+}
+
 .photo-viewer__close {
   position: absolute;
   top: 10px;

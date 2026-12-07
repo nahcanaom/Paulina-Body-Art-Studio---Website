@@ -15,7 +15,12 @@
  * Usage:
  *   window.paulinaPhotoViewer.open({
  *     src, alt, title, caption, description, ctaLabel, ctaHref, trigger,
+ *     frameless,
  *   });
+ *
+ * `frameless` drops the card and the picture's inner panel, so the photograph
+ * sits directly on the dimmed page (used by the home page's hero, price list,
+ * studio and artist photos).
  */
 
 let viewer = null;
@@ -69,11 +74,14 @@ export const openPhoto = ({
   ctaLabel = '',
   ctaHref = '',
   trigger = null,
+  frameless = false,
 } = {}) => {
   if (!src) return;
 
   const { overlay, box, closeButton } = viewer || build();
   lastTrigger = trigger || document.activeElement;
+
+  overlay.classList.toggle('photo-viewer--frameless', Boolean(frameless));
 
   overlay.querySelector('.photo-viewer__image').src = src;
   overlay.querySelector('.photo-viewer__image').alt = alt || title;

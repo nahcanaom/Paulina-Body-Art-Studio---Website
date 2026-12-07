@@ -283,6 +283,9 @@ function initPreviewModals() {
       caption: PREVIEW_CAPTIONS[card.dataset.modalType] || '',
       description: desc,
       trigger: card,
+      // Hero, price list, studio and artist photos show the photograph without
+      // a card around it; the other photos keep the framed viewer.
+      frameless: true,
     });
   }
 
