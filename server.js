@@ -770,7 +770,7 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
     if (dayAvailability.full) {
       return res.status(409).json({
         success: false,
-        error: `${bookingFields.date} is fully booked (${DAILY_SLOT_LIMIT} appointments per day). Please choose another date.`
+        error: `${bookingFields.date} is fully booked. Please choose another date.`
       });
     }
   } catch (err) {

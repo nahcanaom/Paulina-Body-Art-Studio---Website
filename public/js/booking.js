@@ -72,31 +72,27 @@ function getToday() {
   return { month: now.getMonth(), year: now.getFullYear(), day: now.getDate() };
 }
 
-// Pick the first time slot at or after the user's current system time
+function formatBookingDate(dayNum, monthIndex, year) {
+  const monthName = monthNames[monthIndex];
+  return monthName ? `${monthName} ${dayNum}, ${year}` : '';
+}
+
+// Pick the first time slot strictly after the user's current system time
 function getUpcomingTimeButton() {
   const buttons = Array.from(document.querySelectorAll('.time-btn'));
   if (!buttons.length) return null;
 
-  const toMinutes = (label) => {
-    const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec((label || '').trim());
-    if (!match) return null;
-    let hours = parseInt(match[1], 10) % 12;
-    if (match[3].toUpperCase() === 'PM') hours += 12;
-    return hours * 60 + parseInt(match[2], 10);
-  };
-
   const now = new Date();
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  // Round up to the next quarter-hour slot
-  const roundedMinutes = Math.ceil(nowMinutes / 15) * 15;
-
   let upcoming = null;
-  let upcomingMinutes = Infinity;
+  let upcomingTime = Infinity;
+
   buttons.forEach((btn) => {
-    const minutes = toMinutes(btn.getAttribute('data-time') || btn.textContent.trim());
-    if (minutes !== null && minutes >= roundedMinutes && minutes < upcomingMinutes) {
+    const slot = parseTimeLabel(btn.getAttribute('data-time') || btn.textContent.trim());
+    if (!slot) return;
+    const slotDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), slot.hours, slot.minutes, 0, 0);
+    if (slotDate > now && slotDate.getTime() < upcomingTime) {
       upcoming = btn;
-      upcomingMinutes = minutes;
+      upcomingTime = slotDate.getTime();
     }
   });
 
@@ -110,10 +106,25 @@ function updateSelectedDateText() {
   const statusEl = document.getElementById('selectedDateText');
   if (!statusEl) return;
 
+  const activeDay = document.querySelector('.day.active-day');
+  if (!activeDay) {
+    statusEl.innerText = 'Choose your preferred date and time.';
+    statusEl.classList.remove('error');
+    return;
+  }
+
   const today = getToday();
   const monthName = monthNames[bookingState.selectedMonth] || monthNames[today.month];
   const dayNum = bookingState.selectedDayNum || today.day;
   const timeStr = bookingState.selectedTime;
+  const timeButtons = Array.from(document.querySelectorAll('.time-btn'));
+  const allPast = timeButtons.length > 0 && timeButtons.every((btn) => btn.classList.contains('is-past'));
+  if (!timeStr && allPast) {
+    statusEl.innerText = 'No more available times on this date. Please choose another date.';
+    statusEl.classList.add('error');
+    return;
+  }
+
   statusEl.innerText = timeStr
     ? `Selected: ${monthName} ${dayNum} at ${timeStr}`
     : `Selected: ${monthName} ${dayNum} \u2014 choose a time slot`;
@@ -126,6 +137,7 @@ function setCalendarToNow() {
   bookingState.selectedMonth = today.month;
   bookingState.selectedYear = today.year;
   bookingState.selectedDayNum = today.day;
+  bookingState.selectedDate = formatBookingDate(today.day, today.month, today.year);
 
   const monthYearSpan = document.getElementById('calendarMonthYear');
   if (monthYearSpan) {
@@ -140,6 +152,7 @@ function setCalendarToNow() {
   }
 
   generateCalendarDays(today.month, today.year);
+  updatePastTimeSlots();
   updateSelectedDateText();
   syncLockedTimeSlots();
 }
@@ -204,6 +217,7 @@ function navigateToStep(stepId) {
   }
 
   if (stepId === 'datetime') {
+    updatePastTimeSlots();
     scrollActiveTimeIntoView();
   }
 
@@ -347,6 +361,71 @@ function parseTimeLabel(label) {
   let hours = parseInt(match[1], 10) % 12;
   if (match[3].toUpperCase() === 'PM') hours += 12;
   return { hours, minutes: parseInt(match[2], 10) };
+}
+
+// Build the exact local Date for a slot on the active calendar day. The whole
+// booking flow compares wall-clock times in the customer's local timezone.
+function timeSlotDate(dateCell, timeLabel) {
+  const slot = parseTimeLabel(timeLabel);
+  if (!dateCell || !slot) return null;
+
+  const day = Number(dateCell.getAttribute('data-day'));
+  const month = Number(dateCell.getAttribute('data-month'));
+  const year = Number(dateCell.getAttribute('data-year'));
+  if (![day, month, year].every(Number.isInteger)) return null;
+
+  return new Date(year, month, day, slot.hours, slot.minutes, 0, 0);
+}
+
+function isPastTimeSlot(timeLabel, dateCell, now = new Date()) {
+  const slotDate = timeSlotDate(dateCell, timeLabel);
+  return Boolean(slotDate && slotDate <= now);
+}
+
+// Grey out slots whose start time has already passed for the selected date.
+// This runs on load, when the day changes, and on the availability refresh so a
+// slot that passes while the page is open cannot remain selectable.
+function updatePastTimeSlots() {
+  const dateCell = document.querySelector('.day.active-day');
+  if (!dateCell) return;
+
+  const buttons = Array.from(document.querySelectorAll('.time-btn'));
+  if (!buttons.length) return;
+
+  const now = new Date();
+  let activeWasPast = false;
+
+  buttons.forEach((btn) => {
+    const label = btn.getAttribute('data-time') || btn.textContent.trim();
+    const wasPast = btn.classList.contains('is-past');
+    const past = isPastTimeSlot(label, dateCell, now);
+
+    btn.classList.toggle('is-past', past);
+    if (past) {
+      btn.disabled = true;
+      btn.setAttribute('title', 'Time has passed');
+      if (btn.classList.contains('active-time')) {
+        activeWasPast = true;
+        btn.classList.remove('active-time');
+      }
+    } else if (wasPast && !btn.classList.contains('is-locked')) {
+      // Only undo the state this function applied; a booked slot stays locked.
+      btn.disabled = false;
+      if (btn.getAttribute('title') === 'Time has passed') btn.removeAttribute('title');
+    }
+  });
+
+  if (!activeWasPast) return;
+
+  bookingState.selectedTime = '';
+  const statusEl = document.getElementById('selectedDateText');
+  if (statusEl) {
+    const allPast = buttons.every((btn) => btn.classList.contains('is-past'));
+    statusEl.innerText = allPast
+      ? 'No more available times on this date. Please choose another date.'
+      : 'That time has passed. Please choose another time.';
+    statusEl.classList.add('error');
+  }
 }
 
 // Mirrors services/bookingSchedule.js so the customer gets a specific message
@@ -512,6 +591,8 @@ function validatePayment() {
   return isValid;
 }
 
+let paymentNavigationPending = false;
+
 // Validate and navigate to next step
 async function validateAndNavigate(stepId) {
   let isValid = true;
@@ -530,45 +611,77 @@ async function validateAndNavigate(stepId) {
   }
   
   if (stepId === 'payment') {
-    await syncLockedTimeSlots();
-    if (!slotAvailabilityReady) return;
-    // Validate datetime first
-    isValid = validateDatetime();
-    if (isValid) {
-      let bookingServerAvailable = false;
-      for (const endpoint of getBookingApiEndpoints('/api/health')) {
-        try {
-          const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-          if (response.ok && (await response.json()).success === true) {
-            bookingServerAvailable = true;
-            break;
-          }
-        } catch (_) { /* Try the next configured endpoint. */ }
+    if (paymentNavigationPending) return;
+    paymentNavigationPending = true;
+    try {
+      // Refresh past-time states against the live clock and ensure bookingState
+      // reflects the active calendar cell before checking server availability.
+      updatePastTimeSlots();
+      const activeDay = document.querySelector('.day.active-day');
+      if (activeDay) {
+        bookingState.selectedDayNum = activeDay.textContent.trim();
+        bookingState.selectedMonth = Number(activeDay.getAttribute('data-month'));
+        bookingState.selectedYear = Number(activeDay.getAttribute('data-year'));
+        bookingState.selectedDate = formatBookingDate(
+          Number(bookingState.selectedDayNum),
+          bookingState.selectedMonth,
+          bookingState.selectedYear
+        );
       }
-      if (!bookingServerAvailable) {
-        const statusEl = document.getElementById('selectedDateText');
-        if (statusEl) {
-          statusEl.innerText = 'Online booking is unavailable right now. Please contact the studio before making a deposit.';
-          statusEl.classList.add('error');
-          statusEl.setAttribute('role', 'alert');
+
+      isValid = validateDatetime();
+      if (!isValid) return;
+
+      // A background refresh can supersede the first request, so retry once
+      // instead of silently leaving the customer on the date step.
+      let availabilityChecked = false;
+      for (let attempt = 0; attempt < 2 && !availabilityChecked; attempt += 1) {
+        availabilityChecked = await syncLockedTimeSlots();
+      }
+      if (!availabilityChecked) return;
+
+      isValid = validateDatetime();
+      if (isValid) {
+        let bookingServerAvailable = false;
+        for (const endpoint of getBookingApiEndpoints('/api/health')) {
+          try {
+            const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+            if (response.ok && (await response.json()).success === true) {
+              bookingServerAvailable = true;
+              break;
+            }
+          } catch (_) { /* Try the next configured endpoint. */ }
         }
-        return;
+        if (!bookingServerAvailable) {
+          const statusEl = document.getElementById('selectedDateText');
+          if (statusEl) {
+            statusEl.innerText = 'Online booking is unavailable right now. Please contact the studio before making a deposit.';
+            statusEl.classList.add('error');
+            statusEl.setAttribute('role', 'alert');
+          }
+          return;
+        }
+        // Save datetime before navigating
+        const selectedDate = document.querySelector('.day.active-day');
+        const selectedTime = document.querySelector('.time-btn.active-time');
+        if (selectedDate) {
+          const dayNum = selectedDate.textContent.trim();
+          bookingState.selectedDayNum = dayNum;
+          bookingState.selectedDate = formatBookingDate(
+            Number(dayNum),
+            bookingState.selectedMonth,
+            bookingState.selectedYear
+          );
+        }
+        if (selectedTime) {
+          bookingState.selectedTime = selectedTime.getAttribute('data-time') || selectedTime.textContent.trim();
+        }
+        stepValidation.datetime = true;
+        // Unlock the Payment tab once the date & time are complete
+        enableTab('tab-payment');
       }
-      // Save datetime before navigating
-      const selectedDate = document.querySelector('.day.active-day');
-      const selectedTime = document.querySelector('.time-btn.active-time');
-      if (selectedDate) {
-        const dayNum = selectedDate.textContent.trim();
-        bookingState.selectedDayNum = dayNum;
-        const monthName = monthNames[bookingState.selectedMonth] || 'June';
-        bookingState.selectedDate = `${monthName} ${dayNum}, ${bookingState.selectedYear}`;
-      }
-      if (selectedTime) {
-        bookingState.selectedTime = selectedTime.getAttribute('data-time') || selectedTime.textContent.trim();
-      }
-      stepValidation.datetime = true;
-      // Unlock the Payment tab once the date & time are complete
-      enableTab('tab-payment');
+    } finally {
+      paymentNavigationPending = false;
     }
   }
   
@@ -1313,9 +1426,13 @@ function selectCalendarDay(element, dayNum) {
   element.classList.add('active-day');
   bookingState.selectedDayNum = dayNum;
   
-  const monthName = monthNames[bookingState.selectedMonth] || 'June';
-  bookingState.selectedDate = `${monthName} ${dayNum}, ${bookingState.selectedYear}`;
+  bookingState.selectedDate = formatBookingDate(
+    Number(dayNum),
+    bookingState.selectedMonth,
+    bookingState.selectedYear
+  );
 
+  updatePastTimeSlots();
   updateSelectedDateText();
   syncLockedTimeSlots();
 }
@@ -1329,22 +1446,35 @@ let slotAvailabilityReady = false;
 
 async function syncLockedTimeSlots({ silent = false } = {}) {
   const dateStr = bookingState.selectedDate;
-  if (!dateStr) return;
+  if (!dateStr) {
+    // Nothing to check yet; validation reports the missing date instead of
+    // silently blocking the payment step on a stale readiness flag.
+    slotAvailabilityReady = true;
+    return true;
+  }
+
   const requestId = ++slotRequestId;
   slotAvailabilityReady = false;
 
   const artist = bookingState.artist || '';
   try {
     const url = window.paulinaApiUrl(`/api/bookings/locked-slots?date=${encodeURIComponent(dateStr)}&artist=${encodeURIComponent(artist)}`);
-    const res = await fetch(url, { cache: 'no-store' });
+    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
     const data = await res.json();
     if (!res.ok || !data.success || !Array.isArray(data.lockedSlots)) throw new Error('Availability is unavailable.');
     const lockedTimes = data.lockedSlots.map(value => value.trim().toLowerCase());
 
-    if (requestId !== slotRequestId) return;
+    if (requestId !== slotRequestId) return false;
     slotAvailabilityReady = true;
+    // Clear a previous "availability could not be checked" message after a
+    // successful check. The active-slot handling below replaces this text if
+    // the chosen time has since become unavailable.
+    if (!silent) updateSelectedDateText();
     const timeButtons = Array.from(document.querySelectorAll('.time-btn'));
-    let currentActiveIsLocked = false;
+    const activeDay = document.querySelector('.day.active-day');
+    const now = new Date();
+    let activeWasLocked = false;
+    let activeWasPast = false;
 
     // The whole date reached the studio's daily limit: no slot on it can be
     // chosen, even though each individual time is still technically free.
@@ -1352,10 +1482,9 @@ async function syncLockedTimeSlots({ silent = false } = {}) {
       timeButtons.forEach((btn) => {
         btn.disabled = true;
         btn.classList.add('is-locked');
-        btn.classList.remove('active-time');
+        btn.classList.remove('active-time', 'is-past');
         btn.setAttribute('title', 'Date fully booked');
       });
-      const activeDay = document.querySelector('.day.active-day');
       if (activeDay) {
         activeDay.classList.remove('active-day');
         activeDay.classList.add('is-fully-booked');
@@ -1366,32 +1495,42 @@ async function syncLockedTimeSlots({ silent = false } = {}) {
       bookingState.selectedTime = '';
       const statusEl = document.getElementById('selectedDateText');
       if (statusEl) {
-        statusEl.innerText = `${dateStr} is fully booked (${data.dailyLimit || 3} appointments per day). Please choose another date.`;
+        statusEl.innerText = `${dateStr} is fully booked. Please choose another date.`;
         statusEl.classList.add('error');
       }
-      return;
+      return true;
     }
 
     timeButtons.forEach((btn) => {
       const btnTime = (btn.getAttribute('data-time') || btn.textContent.trim()).toLowerCase();
       const isLocked = lockedTimes.includes(btnTime);
+      const isPast = isPastTimeSlot(btnTime, activeDay, now);
 
-      if (isLocked) {
+      btn.classList.toggle('is-past', isPast);
+      btn.classList.toggle('is-locked', isLocked && !isPast);
+
+      if (isPast || isLocked) {
         btn.disabled = true;
-        btn.classList.add('is-locked');
-        btn.setAttribute('title', 'Slot already booked');
+        btn.setAttribute('title', isPast ? 'Time has passed' : 'Slot already booked');
         if (btn.classList.contains('active-time')) {
-          currentActiveIsLocked = true;
+          if (isPast) activeWasPast = true;
+          else activeWasLocked = true;
           btn.classList.remove('active-time');
         }
       } else {
         btn.disabled = false;
-        btn.classList.remove('is-locked');
         btn.removeAttribute('title');
       }
     });
 
-    if (currentActiveIsLocked) {
+    if (activeWasPast) {
+      bookingState.selectedTime = '';
+      const statusEl = document.getElementById('selectedDateText');
+      if (statusEl) {
+        statusEl.innerText = 'That time has passed. Please choose another time.';
+        statusEl.classList.add('error');
+      }
+    } else if (activeWasLocked) {
       const firstAvailable = timeButtons.find((btn) => !btn.disabled);
       if (firstAvailable) {
         firstAvailable.classList.add('active-time');
@@ -1401,13 +1540,15 @@ async function syncLockedTimeSlots({ silent = false } = {}) {
         bookingState.selectedTime = '';
         const statusEl = document.getElementById('selectedDateText');
         if (statusEl) {
-          statusEl.innerText = `All slots on ${dateStr} are confirmed. Please choose another date.`;
+          statusEl.innerText = `No more available times on ${dateStr}. Please choose another date.`;
           statusEl.classList.add('error');
         }
       }
     }
+
+    return true;
   } catch (error) {
-    if (requestId !== slotRequestId) return;
+    if (requestId !== slotRequestId) return false;
     // A background refresh must not replace the customer's message with a
     // connection error while they are still filling in the form.
     const statusEl = document.getElementById('selectedDateText');
@@ -1416,14 +1557,21 @@ async function syncLockedTimeSlots({ silent = false } = {}) {
       statusEl.classList.add('error');
     }
     if (!silent) console.warn('[booking] Could not synchronize locked slots:', error);
+    return false;
   }
 }
 
 // Time Slot Selector
 function selectTimeSlot(element, timeStr) {
-  // Locked slots are disabled in the browser too; this keeps a bypassed
-  // click, a keyboard activation or a stale handler from selecting one.
-  if (!element || element.disabled || element.classList.contains('is-locked')) return;
+  // Locked and past slots are disabled in the browser too; this keeps a
+  // bypassed click, a keyboard activation or a stale handler from selecting
+  // a slot that can no longer be booked.
+  if (!element || element.disabled || element.classList.contains('is-locked') || element.classList.contains('is-past')) return;
+  const dateCell = document.querySelector('.day.active-day');
+  if (isPastTimeSlot(timeStr, dateCell)) {
+    updatePastTimeSlots();
+    return;
+  }
   document.querySelectorAll('.time-btn').forEach(t => t.classList.remove('active-time'));
   element.classList.add('active-time');
   bookingState.selectedTime = timeStr;
@@ -1840,6 +1988,9 @@ function changeMonth(direction) {
   
   // Rebuild calendar grid for the new month
   generateCalendarDays(newMonthIndex, newYear);
+  if (document.querySelector('.day.active-day')) {
+    syncLockedTimeSlots();
+  }
 }
 
 // Generate calendar days for a given month and year
@@ -1847,6 +1998,9 @@ function generateCalendarDays(monthIndex, year) {
   const calendarGrid = document.querySelector('.calendar-grid');
   if (!calendarGrid) return;
   
+  bookingState.selectedDayNum = '';
+  bookingState.selectedDate = '';
+
   // Get the day name headers (first 7 children)
   const dayNames = calendarGrid.querySelectorAll('.day-name');
   
@@ -1896,6 +2050,7 @@ function generateCalendarDays(monthIndex, year) {
       bookingState.selectedDayNum = today.day;
       bookingState.selectedMonth = today.month;
       bookingState.selectedYear = today.year;
+      bookingState.selectedDate = formatBookingDate(today.day, today.month, today.year);
     }
     
     // Add click handler for selection
@@ -1909,6 +2064,22 @@ function generateCalendarDays(monthIndex, year) {
   }
 
   if (calendarGrid.querySelector('.day.active-day')) {
+    if (!bookingState.selectedTime) {
+      const defaultTimeBtn = getUpcomingTimeButton();
+      if (defaultTimeBtn) {
+        defaultTimeBtn.classList.add('active-time');
+        bookingState.selectedTime = defaultTimeBtn.getAttribute('data-time') || defaultTimeBtn.textContent.trim();
+      }
+    }
+    updatePastTimeSlots();
+    updateSelectedDateText();
+  } else {
+    bookingState.selectedTime = '';
+    document.querySelectorAll('.time-btn').forEach((btn) => {
+      btn.disabled = false;
+      btn.classList.remove('active-time', 'is-past', 'is-locked');
+      btn.removeAttribute('title');
+    });
     updateSelectedDateText();
   }
 
@@ -1980,7 +2151,7 @@ async function syncMonthAvailability() {
       cell.classList.toggle('is-fully-booked', isFull);
       if (isFull) {
         cell.setAttribute('aria-disabled', 'true');
-        cell.setAttribute('title', `Fully booked (${data.dailyLimit || 3} appointments)`);
+        cell.setAttribute('title', 'Fully booked');
         if (cell.classList.contains('active-day')) {
           selectedDayWasFull = true;
           cell.classList.remove('active-day');
@@ -2010,6 +2181,7 @@ async function refreshBookingAvailability() {
   if (
     document.hidden ||
     availabilityRefreshActive ||
+    paymentNavigationPending ||
     bookingState.confirmed ||
     bookingState.isSubmitting ||
     !document.querySelector('.calendar-grid .day[data-day]')
@@ -2020,6 +2192,9 @@ async function refreshBookingAvailability() {
   availabilityRefreshActive = true;
   const dateBeforeRefresh = bookingState.selectedDate;
   try {
+    // Local clock check first, so slots grey out immediately even if the
+    // network refresh is slow or fails.
+    updatePastTimeSlots();
     await syncMonthAvailability();
     // syncMonthAvailability may already move the selection to another day when
     // the old one became full; that path refreshes its own slots.

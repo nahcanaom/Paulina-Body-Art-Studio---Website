@@ -607,10 +607,11 @@ img {
   transform: translateY(-1px);
 }
 
-/* Booked/locked slots are greyed out rather than struck through, so the
-   available times stand out at a glance. */
+/* Booked/locked and past slots are greyed out rather than struck through, so
+   the available times stand out at a glance. */
 .time-btn:disabled,
-.time-btn.is-locked {
+.time-btn.is-locked,
+.time-btn.is-past {
   background: rgba(42, 16, 21, 0.1) !important;
   color: rgba(42, 16, 21, 0.38) !important;
   border-color: rgba(42, 16, 21, 0.15) !important;
