@@ -391,6 +391,33 @@ async function persistIdImage(reference, dataUrl) {
   return `storage://custom-requests/${storagePath}`;
 }
 
+// Uploaded ID documents live under ids/ with a name derived from the booking
+// reference, so one short-lived folder listing is enough to find them even when
+// the booking row's id_url has not been migrated or the bookings table cannot be
+// read. This keeps the ID visible in the admin queue exactly like the payment
+// proof, which travels on the queue row itself.
+let idFolderCache = { at: 0, byReference: new Map() };
+
+async function getStoredIdFiles() {
+  if (Date.now() - idFolderCache.at < 30000) return idFolderCache.byReference;
+
+  const byReference = new Map();
+  try {
+    const { data, error } = await getSupabaseServer()
+      .storage.from('custom-requests').list('ids', { limit: 1000 });
+    if (error) throw error;
+    (data || []).forEach((entry) => {
+      const match = /^(PLN-[A-Za-z0-9-]+)-id\.(jpg|png|webp)$/i.exec(String(entry?.name || ''));
+      if (match) byReference.set(match[1], `ids/${entry.name}`);
+    });
+  } catch (error) {
+    console.warn('[custom-requests] Could not list the stored ID images:', error.message);
+  }
+
+  idFolderCache = { at: Date.now(), byReference };
+  return byReference;
+}
+
 // Private attachments are signed only after admin identity was verified.
 async function withReferenceUrls(req, request) {
   async function sign(file, folder) {
@@ -406,10 +433,28 @@ async function withReferenceUrls(req, request) {
     if (error) throw new Error('The attachment could not be opened.');
     return data.signedUrl;
   }
+
+  // One unreadable attachment must not blank out the whole review queue: the
+  // card simply shows that file as unavailable.
+  async function safeSign(file, folder) {
+    try {
+      return await sign(file, folder);
+    } catch (error) {
+      console.warn(`[custom-requests] Could not open a ${folder} attachment:`, error.message);
+      return '';
+    }
+  }
+
+  const idFiles = (request.idFiles || []).filter(Boolean);
+  if (!idFiles.length) {
+    const storedId = (await getStoredIdFiles()).get(String(request.reference || '').trim());
+    if (storedId) idFiles.push(storedId);
+  }
+
   return { ...request,
-    referenceUrls: (await Promise.all((request.referenceFiles || []).map(file => sign(file, 'references')))).filter(Boolean),
-    receiptUrls: (await Promise.all((request.receiptFiles || []).map(file => sign(file, 'receipts')))).filter(Boolean),
-    idUrls: (await Promise.all((request.idFiles || []).map(file => sign(file, 'ids')))).filter(Boolean)
+    referenceUrls: (await Promise.all((request.referenceFiles || []).map(file => safeSign(file, 'references')))).filter(Boolean),
+    receiptUrls: (await Promise.all((request.receiptFiles || []).map(file => safeSign(file, 'receipts')))).filter(Boolean),
+    idUrls: (await Promise.all(idFiles.map(file => safeSign(file, 'ids')))).filter(Boolean)
   };
 }
 
@@ -772,7 +817,7 @@ app.post('/api/send-booking-email', bookingRateLimit, async (req, res) => {
     // Older deployments may not have the id_url column yet; the image is
     // already stored, so linking it must never fail the booking.
     try {
-      await attachIdImage(reference, storedIdFile);
+      await attachIdImage(reference, storedIdFile, bookingFields.idFileName);
     } catch (error) {
       console.warn('[booking] Could not link the ID image to the booking:', error.message);
     }

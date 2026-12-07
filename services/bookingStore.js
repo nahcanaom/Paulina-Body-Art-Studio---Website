@@ -189,14 +189,28 @@ async function saveBooking(booking) {
  * optional, so a deployment that has not run the migration keeps saving
  * bookings; the image itself is already in storage.
  */
-async function attachIdImage(reference, idUrl) {
+async function attachIdImage(reference, idUrl, idFileName = '') {
   const target = String(reference || '').trim();
   if (!target || !idUrl) return false;
 
-  const { error } = await getSupabase()
+  const patch = { id_url: idUrl, updated_at: new Date().toISOString() };
+  // Keep the client's original file name too, so the admin queue can label the
+  // document exactly like the payment proof's file name.
+  if (String(idFileName || '').trim()) patch.id_file_name = String(idFileName).trim();
+
+  const update = (values) => getSupabase()
     .from(BOOKINGS_TABLE)
-    .update({ id_url: idUrl, updated_at: new Date().toISOString() })
+    .update(values)
     .eq('reference', target);
+
+  let { error } = await update(patch);
+
+  // A deployment that has not added id_file_name yet still keeps id_url: the
+  // original file name is only a label, the document itself must stay linked.
+  if (error && patch.id_file_name) {
+    console.warn('[bookingStore] Could not store the ID file name:', error.message);
+    ({ error } = await update({ id_url: idUrl, updated_at: new Date().toISOString() }));
+  }
 
   if (error) {
     console.warn('[bookingStore] Could not attach the ID image:', error.message);

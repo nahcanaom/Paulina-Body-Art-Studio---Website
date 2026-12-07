@@ -537,29 +537,22 @@ img {
   color: var(--tab-btn-active-bg);
 }
 
-/* Days outside the published booking window cannot be selected. */
-.day.is-unavailable {
-  color: rgba(96, 10, 18, 0.35);
-  text-decoration: line-through;
-  cursor: not-allowed;
-}
-
-.day.is-unavailable:hover {
-  background: transparent;
-  color: rgba(96, 10, 18, 0.35);
-}
-
-/* Days that already hold the studio's three appointments are closed. */
+/* Days that cannot be booked (outside the published window, or already at the
+   daily limit) are greyed out instead of struck through: the muted colour and
+   flat background read as "not selectable" without looking like a link. */
+.day.is-unavailable,
 .day.is-fully-booked {
-  color: rgba(96, 10, 18, 0.35);
-  background: rgba(96, 10, 18, 0.06);
-  text-decoration: line-through;
+  color: rgba(42, 16, 21, 0.38);
+  background: rgba(42, 16, 21, 0.06);
+  text-decoration: none;
   cursor: not-allowed;
+  opacity: 0.7;
 }
 
+.day.is-unavailable:hover,
 .day.is-fully-booked:hover {
-  background: rgba(96, 10, 18, 0.06);
-  color: rgba(96, 10, 18, 0.35);
+  background: rgba(42, 16, 21, 0.06);
+  color: rgba(42, 16, 21, 0.38);
 }
 
 .time-box {
@@ -614,14 +607,16 @@ img {
   transform: translateY(-1px);
 }
 
+/* Booked/locked slots are greyed out rather than struck through, so the
+   available times stand out at a glance. */
 .time-btn:disabled,
 .time-btn.is-locked {
-  background: rgba(42, 16, 21, 0.12) !important;
-  color: rgba(42, 16, 21, 0.35) !important;
+  background: rgba(42, 16, 21, 0.1) !important;
+  color: rgba(42, 16, 21, 0.38) !important;
   border-color: rgba(42, 16, 21, 0.15) !important;
   cursor: not-allowed !important;
-  text-decoration: line-through;
-  opacity: 0.50 !important;
+  text-decoration: none;
+  opacity: 0.6 !important;
   transform: none !important;
   pointer-events: none !important;
 }
@@ -1248,6 +1243,23 @@ img {
 .datetime-card .day:not(.empty):not(.active-day):hover {
   background: rgba(76, 17, 22, 0.12);
   color: var(--details-card-text);
+}
+
+/* The booking card's calendar: unavailable and fully booked days stay greyed
+   out (never struck through) and never pick up the hover highlight. */
+.datetime-card .day.is-unavailable,
+.datetime-card .day.is-fully-booked {
+  background: rgba(42, 16, 21, 0.06);
+  color: rgba(42, 16, 21, 0.38);
+  text-decoration: none;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.datetime-card .day.is-unavailable:hover,
+.datetime-card .day.is-fully-booked:hover {
+  background: rgba(42, 16, 21, 0.06);
+  color: rgba(42, 16, 21, 0.38);
 }
 
 /* Time slots */
