@@ -659,7 +659,7 @@ async function confirmDeleteAccount() {
     window.location.assign(HOME_URL);
   } catch (error) {
     console.error("Account deletion failed:", error);
-    setDeleteMessage("We could not delete this account automatically. Email paulinabodyart@gmail.com and the studio will remove it for you.");
+    setDeleteMessage("We could not delete this account automatically. Email paulinabodyartstudio@gmail.com and the studio will remove it for you.");
     if (deleteConfirmBtn) deleteConfirmBtn.disabled = false;
   }
 }

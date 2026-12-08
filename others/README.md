@@ -156,9 +156,9 @@ EMAIL_PROVIDER=auto
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_SECURE=false
-SMTP_USER=paulinabodyart@gmail.com
+SMTP_USER=paulinabodyartstudio@gmail.com
 SMTP_PASS=your_16_character_google_app_password
-SMTP_FROM_EMAIL=paulinabodyart@gmail.com
+SMTP_FROM_EMAIL=paulinabodyartstudio@gmail.com
 SMTP_FROM_NAME=PAULINA Body Art Studio
 ```
 
